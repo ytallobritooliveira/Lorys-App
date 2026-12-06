@@ -1,0 +1,7 @@
+# O npm consegue reinstalar essas dependências
+node_modules/
+
+# Aqui ficarão segredos como a senha de conexão do Neon
+.env
+.env.*
+!.env.example
