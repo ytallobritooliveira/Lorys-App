@@ -6,7 +6,19 @@
     "orientation": "portrait",
     "icon": "./assets/castelo.png",
     "userInterfaceStyle": "light",
-    "android": { "package": "br.com.lorysbrinquedos.agenda" },
-    "plugins": ["expo-secure-store"]
+    "android": {
+      "package": "br.com.lorysbrinquedos.agenda",
+      "googleServicesFile": "./google-services.json"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-notifications"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "54863c8f-e07a-4a05-9a58-31960aa5927d"
+      }
+    },
+    "owner": "ytallobrito"
   }
 }
