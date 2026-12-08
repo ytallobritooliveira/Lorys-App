@@ -3,7 +3,7 @@ const { randomUUID } = require("node:crypto");
 const { QueryTypes } = require("sequelize");
 const banco = require("./config/banco");
 const Brinquedo = require("./models/Brinquedo");
-const Variacao = require("./models/variacao");
+const Variacao = require("./models/Variacao");
 const { confirmarAgendamento } = require("./services/confirmarAgendamento");
 
 async function prepararCenario() {

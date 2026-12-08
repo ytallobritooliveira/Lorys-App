@@ -4,9 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test testar-disponibilidade.js",
     "start": "node index.js",
-    "db:migrate": "node migrar.js"
+    "db:migrate": "node migrar.js",
+    "test:integracao": "node --test tests/api.test.js"
   },
   "keywords": [],
   "author": "",

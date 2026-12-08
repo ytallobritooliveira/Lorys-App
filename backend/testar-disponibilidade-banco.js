@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const banco = require("./config/banco");
 const Brinquedo = require("./models/Brinquedo");
-const Variacao = require("./models/variacao");
+const Variacao = require("./models/Variacao");
 const { consultarDisponibilidade } = require("./repositories/estoqueRepository");
 
 async function testar() {

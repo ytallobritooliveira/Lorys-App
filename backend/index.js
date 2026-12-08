@@ -1,31 +1,55 @@
-// Carrega o express e cria a aplicação
+require("dotenv").config();
 const express = require("express");
-const app = express();
-
 const { rateLimit } = require("express-rate-limit");
-const { login } = require("./controllers/authController");
-
-// Permite ao Express ler o JSON com e-mail e senha.
-app.use(express.json({ limit: "16kb" }));
-
-const limiteLogin = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutos, em milissegundos.
-  limit: 10,
-  skipSuccessfulRequests: true, // Login bem-sucedido sai da contagem.
-  message: { erro: "Muitas tentativas. Tente novamente mais tarde." },
+const { login, autenticar } = require("./controllers/authController");
+const rotas = require("./routes/gestao");
+const app = express();
+app.disable("x-powered-by");
+app.use(express.json({ limit: "128kb" }));
+app.use((req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  res.set("X-Content-Type-Options", "nosniff");
+  if (
+    ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) &&
+    (!req.body || typeof req.body !== "object" || Array.isArray(req.body))
+  ) {
+    return res.status(400).json({ erro: "Envie um objeto JSON." });
+  }
+  next();
 });
-
-// Primeiro passa pelo limite de tentativas. Depois executa o controller.
-app.post("/login", limiteLogin, login);
-
-// Quando o navegador pedir o caminho "/" esta rota responde.
-app.get("/", (req, res) => {
-    res.send("Olá, mundo! A API da Lory´s está funcionando.");
+app.get("/", (req, res) =>
+  res.send("Olá, mundo! A API da Lory´s está funcionando."),
+);
+app.post(
+  "/login",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    skipSuccessfulRequests: true,
+    // Esta API possui uma só conta. A proteção funciona também atrás do proxy do Render.
+    keyGenerator: () => "administradora",
+    message: { erro: "Muitas tentativas. Aguarde 15 minutos." },
+  }),
+  login,
+);
+app.use("/api", autenticar, rotas);
+app.use((req, res) => res.status(404).json({ erro: "Rota não encontrada." }));
+app.use((err, req, res, next) => {
+  if (err.original?.code === "23505")
+    return res.status(409).json({ erro: "Esse cadastro já existe." });
+  const status = Number.isInteger(err.status) ? err.status : 500;
+  if (status >= 500)
+    console.error("Falha na API:", err.name, err.original?.code || "");
+  const mensagem =
+    err.type === "entity.parse.failed"
+      ? "JSON inválido."
+      : status >= 500
+        ? "Falha interna ao processar a solicitação."
+        : err.message;
+  res.status(status).json({ erro: mensagem, codigo: err.code });
 });
-
-// Usa a porta do ambiente ou, no seu computador, a 3000.
-const porta = process.env.PORT || 3000;
-
-app.listen(porta, () => {
-    console.log(`API rodando na porta ${porta}`);
-});
+if (require.main === module)
+  app.listen(process.env.PORT || 3000, () =>
+    console.log("API da Lory’s iniciada."),
+  );
+module.exports = app;

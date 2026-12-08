@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const Variacao = require("./models/variacao");
+const Variacao = require("./models/Variacao");
 
 async function testarCatalogo() {
   // build monta um exemplo em memória. Nenhuma linha é gravada no Neon.

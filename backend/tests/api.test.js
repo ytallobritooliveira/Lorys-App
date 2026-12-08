@@ -1,0 +1,307 @@
+// Execução contra PostgreSQL local descartável com as migrações já aplicadas.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const url = new URL(process.env.DATABASE_URL || "http://invalido/");
+if (
+  process.env.NODE_ENV !== "test" ||
+  !["127.0.0.1", "localhost"].includes(url.hostname) ||
+  !url.pathname.endsWith("_test")
+) {
+  throw new Error(
+    "Use NODE_ENV=test e um banco local descartável com nome terminado em _test.",
+  );
+}
+const app = require("../index");
+const banco = require("../config/banco");
+const bcrypt = require("bcryptjs");
+const { linhas } = require("../services/dados");
+test("API de gestão com PostgreSQL", async (t) => {
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((ok) => server.once("listening", ok));
+  const base = "http://127.0.0.1:" + server.address().port;
+  t.after(async () => {
+    await new Promise((ok) => server.close(ok));
+    await banco.close();
+  });
+  const senha = randomUUID(),
+    email = "teste@lorys.invalid";
+  assert.equal(
+    (await linhas("SELECT id FROM usuario")).length,
+    0,
+    "Use um banco de testes novo.",
+  );
+  await linhas(
+    "INSERT INTO usuario(email,senha_hash) VALUES($1,$2) RETURNING id",
+    [email, await bcrypt.hash(senha, 4)],
+  );
+  let token;
+  async function req(method, path, p, auth = token) {
+    const headers = {};
+    if (auth) headers.Authorization = "Bearer " + auth;
+    if (p !== undefined) headers["Content-Type"] = "application/json";
+    const r = await fetch(base + path, {
+      method,
+      headers,
+      body: p === undefined ? undefined : JSON.stringify(p),
+    });
+    return { status: r.status, body: r.status === 204 ? null : await r.json() };
+  }
+  async function ok(method, path, p) {
+    const r = await req(method, path, p);
+    assert.ok(r.status < 300, JSON.stringify(r));
+    return r.body;
+  }
+  const estoque = "/api/estoque",
+    agenda = "/api/agendamentos";
+  const modelo = {
+    nome: "Barraca",
+    descricao: "Pipoca",
+    categoria: "barraca",
+    ativa: true,
+    qtd_total: 1,
+    qtd_manutencao: 0,
+    precisa_monitor: true,
+  };
+  let v, outro, original, vencedora;
+  const festa = (
+    vid,
+    ini = "2190-05-10T10:00:00-03:00",
+    fim = "2190-05-10T14:00:00-03:00",
+  ) => ({
+    chave_criacao: randomUUID(),
+    cliente_nome: "Teste de festa",
+    cliente_telefone: "11900000000",
+    endereco: "Rua fictícia, 20",
+    inicio: ini,
+    fim,
+    status: "confirmado",
+    itens: [{ variacao_id: vid, quantidade: 1 }],
+  });
+  await t.test(
+    "login, token adulterado, respostas privadas e credenciais erradas",
+    async () => {
+      assert.equal((await req("GET", estoque)).status, 401);
+      assert.equal(
+        (await req("GET", agenda + "?mes=2190-05", undefined, "nao-e-token"))
+          .status,
+        401,
+      );
+      assert.equal(
+        (await req("POST", "/login", { email, senha: "errada" })).status,
+        401,
+      );
+      token = (await ok("POST", "/login", { email, senha })).token;
+      assert.ok(token);
+    },
+  );
+  await t.test("cadastro e validação das variações", async () => {
+    v = await ok("POST", estoque, modelo);
+    outro = await ok("POST", estoque, {
+      ...modelo,
+      nome: "Kit",
+      descricao: "Mesa",
+      categoria: "outro",
+      qtd_total: 2,
+      precisa_monitor: false,
+    });
+    assert.equal((await req("POST", estoque, modelo)).status, 409);
+    assert.equal(
+      (await req("PUT", estoque + "/" + v.id, { ...v, qtd_manutencao: 2 }))
+        .status,
+      400,
+    );
+    assert.equal((await ok("GET", estoque)).length, 2);
+  });
+  await t.test(
+    "criar, sugerir monitores, repetir envio e editar sem se bloquear",
+    async () => {
+      const p = festa(v.id);
+      original = await ok("POST", agenda, p);
+      assert.equal(original.monitores, 1);
+      assert.equal((await ok("POST", agenda, p)).id, original.id);
+      const antiga = original;
+      original = await ok("PUT", agenda + "/" + original.id, {
+        ...original,
+        monitores: 3,
+        observacoes: "Levar lona",
+      });
+      assert.equal(original.monitores, 3);
+      assert.equal(
+        (await req("PUT", agenda + "/" + original.id, antiga)).status,
+        409,
+      );
+      assert.equal((await ok("GET", agenda + "?mes=2190-05")).length, 1);
+      assert.equal(
+        (await ok("GET", agenda + "/" + original.id)).observacoes,
+        "Levar lona",
+      );
+    },
+  );
+  await t.test(
+    "manutenção, arquivamento e redução que afetariam festa confirmada",
+    async () => {
+      for (const patch of [
+        { qtd_manutencao: 1 },
+        { ativa: false },
+        { qtd_total: 0 },
+      ]) {
+        assert.equal(
+          (await req("PUT", estoque + "/" + v.id, { ...v, ...patch })).status,
+          409,
+        );
+      }
+    },
+  );
+  await t.test(
+    "1h59 bloqueia; 2h libera; terceira festa é permitida",
+    async () => {
+      const novo = (h, f) =>
+        festa(
+          v.id,
+          "2190-05-10T" + h + ":00-03:00",
+          "2190-05-10T" + f + ":00-03:00",
+        );
+      const r = await req("POST", agenda, novo("15:59", "18:00"));
+      assert.equal(r.status, 409);
+      assert.match(r.body.erro, /Pipoca/);
+      await ok("POST", agenda, novo("16:00", "18:00"));
+      await ok("POST", agenda, novo("20:00", "22:00"));
+    },
+  );
+  await t.test(
+    "itens de uso diário, sobra de unidades e edição atômica",
+    async () => {
+      const primeiro = await ok("POST", agenda, festa(outro.id));
+      const noite = festa(
+        outro.id,
+        "2190-05-10T20:00:00-03:00",
+        "2190-05-10T21:00:00-03:00",
+      );
+      await ok("POST", agenda, noite);
+      assert.equal(
+        (await req("POST", agenda, { ...noite, chave_criacao: randomUUID() }))
+          .status,
+        409,
+      );
+      assert.equal(
+        (
+          await req("PUT", agenda + "/" + primeiro.id, {
+            ...primeiro,
+            itens: [...primeiro.itens, { variacao_id: v.id, quantidade: 1 }],
+          })
+        ).status,
+        409,
+      );
+      assert.equal(
+        (await ok("GET", agenda + "/" + primeiro.id)).itens.length,
+        1,
+      );
+    },
+  );
+  await t.test(
+    "dois pendentes disputam a mesma unidade; repetição e cancelamento",
+    async () => {
+      const p = {
+        ...festa(
+          v.id,
+          "2190-05-11T10:00:00-03:00",
+          "2190-05-11T14:00:00-03:00",
+        ),
+        status: "pendente",
+      };
+      const a = await ok("POST", agenda, p),
+        b = await ok("POST", agenda, { ...p, chave_criacao: randomUUID() });
+      const resultados = await Promise.all(
+        [a, b].map((x) =>
+          req("PATCH", agenda + "/" + x.id + "/status", {
+            status: "confirmado",
+            versao: x.versao,
+          }),
+        ),
+      );
+      assert.deepEqual(resultados.map((r) => r.status).sort(), [200, 409]);
+      vencedora = resultados.find((r) => r.status === 200).body;
+      assert.equal(
+        (
+          await ok("PATCH", agenda + "/" + vencedora.id + "/status", {
+            status: "confirmado",
+            versao: 1,
+          })
+        ).versao,
+        vencedora.versao,
+      );
+      const perdedora = a.id === vencedora.id ? b : a;
+      assert.equal(
+        (await ok("GET", agenda + "/" + perdedora.id)).status,
+        "pendente",
+      );
+      await ok("PATCH", agenda + "/" + vencedora.id + "/status", {
+        status: "cancelado",
+        versao: vencedora.versao,
+      });
+      assert.equal(
+        (
+          await ok("PATCH", agenda + "/" + perdedora.id + "/status", {
+            status: "confirmado",
+            versao: perdedora.versao,
+          })
+        ).status,
+        "confirmado",
+      );
+    },
+  );
+  await t.test(
+    "consulta mensal inclui virada do mês e exclusão com versão",
+    async () => {
+      const a = await ok(
+        "POST",
+        agenda,
+        festa(v.id, "2190-05-31T22:00:00-03:00", "2190-06-01T01:00:00-03:00"),
+      );
+      assert.ok(
+        (await ok("GET", agenda + "?mes=2190-06")).some((x) => x.id === a.id),
+      );
+      assert.equal(
+        (await req("DELETE", agenda + "/" + a.id, { versao: 99 })).status,
+        409,
+      );
+      await ok("DELETE", agenda + "/" + a.id, { versao: a.versao });
+      assert.equal((await req("GET", agenda + "/" + a.id)).status, 404);
+    },
+  );
+  await t.test(
+    "manutenção e arquivamento de variação livre e preservação do histórico",
+    async () => {
+      let livre = await ok("POST", estoque, { ...modelo, descricao: "Crepe" });
+      livre = await ok("PUT", estoque + "/" + livre.id, {
+        ...livre,
+        qtd_manutencao: 1,
+      });
+      assert.equal((await req("POST", agenda, festa(livre.id))).status, 409);
+      livre = await ok("PUT", estoque + "/" + livre.id, {
+        ...livre,
+        qtd_manutencao: 0,
+      });
+      const a = await ok(
+        "POST",
+        agenda,
+        festa(
+          livre.id,
+          "2020-02-01T10:00:00-03:00",
+          "2020-02-01T14:00:00-03:00",
+        ),
+      );
+      await ok("PUT", estoque + "/" + livre.id, { ...livre, ativa: false });
+      assert.equal(
+        (await ok("GET", agenda + "/" + a.id)).itens[0].descricao,
+        "Crepe",
+      );
+      assert.equal((await req("POST", agenda, festa(livre.id))).status, 409);
+    },
+  );
+  await t.test("mudança da versão de login invalida o token", async () => {
+    await linhas("UPDATE usuario SET versao_login=versao_login+1 RETURNING id");
+    assert.equal((await req("GET", estoque)).status, 401);
+  });
+});

@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Lory’s • Agenda",
+    "slug": "lorys-agenda",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/castelo.png",
+    "userInterfaceStyle": "light",
+    "android": { "package": "br.com.lorysbrinquedos.agenda" },
+    "plugins": ["expo-secure-store"]
+  }
+}

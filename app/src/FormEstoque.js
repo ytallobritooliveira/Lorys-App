@@ -1,0 +1,103 @@
+import React, { useState } from "react";
+import { View, Text } from "react-native";
+import { Campo, Botao, Opcoes, Aviso, s } from "./ui";
+import { inteiro, centavos, editarValor } from "./tempo";
+
+export default function FormEstoque({ item, salvar, voltar }) {
+  const [p, setP] = useState(() => ({
+    nome: item?.nome || "",
+    descricao: item?.descricao || "",
+    qtd_total: String(item?.qtd_total ?? 1),
+    qtd_manutencao: String(item?.qtd_manutencao ?? 0),
+    categoria: item?.categoria || "outro",
+    ativa: item?.ativa ?? true,
+    precisa_monitor: item?.precisa_monitor || false,
+    base: editarValor(item?.preco_base_centavos),
+  }));
+  const [erro, setErro] = useState(""),
+    [busy, setBusy] = useState(false);
+  const set = (k, v) => setP((x) => ({ ...x, [k]: v }));
+  const campo = (k, label, keyboardType) => (
+    <Campo
+      label={label}
+      value={p[k]}
+      keyboardType={keyboardType}
+      set={(v) => set(k, v)}
+    />
+  );
+  async function enviar() {
+    if (busy) return;
+    setBusy(true);
+    setErro("");
+    try {
+      await salvar({
+        ...p,
+        qtd_total: inteiro(p.qtd_total, "Total"),
+        qtd_manutencao: inteiro(p.qtd_manutencao, "Manutenção"),
+        preco_base_centavos: centavos(p.base),
+        versao: item?.versao,
+      });
+    } catch (e) {
+      setErro(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Text style={s.title}>{item ? "Editar estoque" : "Nova variação"}</Text>
+      <View style={s.card}>
+        {campo("nome", "Brinquedo")}
+        {campo("descricao", "Tamanho ou modelo")}
+        <Opcoes
+          label="Categoria"
+          value={p.categoria}
+          set={(v) => set("categoria", v)}
+          lista={[
+            ["inflavel", "Inflável"],
+            ["barraca", "Barraca"],
+            ["outro", "Outro"],
+          ]}
+        />
+        <Text style={s.muted}>
+          {p.categoria === "outro"
+            ? "Uma festa por unidade em cada dia."
+            : "A mesma unidade pode voltar a trabalhar após 2 horas de folga."}
+        </Text>
+        {campo("qtd_total", "Unidades totais", "number-pad")}
+        {campo("qtd_manutencao", "Em manutenção", "number-pad")}
+        <Text style={s.muted}>
+          Para retirar uma unidade em definitivo, reduza o total. Para
+          consertá-la, aumente a quantidade em manutenção.
+        </Text>
+        {campo("base", "Preço base em R$ (opcional)", "decimal-pad")}
+        <Opcoes
+          label="Precisa de monitor?"
+          value={p.precisa_monitor}
+          set={(v) => set("precisa_monitor", v)}
+          lista={[
+            [true, "Sim"],
+            [false, "Não"],
+          ]}
+        />
+        <Opcoes
+          label="Catálogo"
+          value={p.ativa}
+          set={(v) => set("ativa", v)}
+          lista={[
+            [true, "Ativa"],
+            [false, "Arquivada"],
+          ]}
+        />
+      </View>
+      <Aviso text={erro} />
+      <Botao
+        text={busy ? "Salvando…" : "Salvar variação"}
+        primary
+        disabled={busy}
+        onPress={enviar}
+      />
+      <Botao text="Voltar" onPress={voltar} disabled={busy} />
+    </>
+  );
+}
