@@ -1,8 +1,9 @@
 const express = require("express");
 const { timingSafeEqual } = require("node:crypto");
-const { rateLimit } = require("express-rate-limit");
+const { isIP } = require("node:net");
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 const agenda = require("../services/agenda");
-const { exigir } = require("../services/dados");
+const { exigir, linhas, texto } = require("../services/dados");
 
 const router = express.Router();
 const origens = new Set(["https://lorysbrinquedos.com.br", "https://www.lorysbrinquedos.com.br"]);
@@ -37,6 +38,16 @@ function autenticarSite(req, res, next) {
   next();
 }
 
+router.get("/catalogo", autenticarSite, async (req, res) => {
+  // Somente as variações alugáveis. A quantidade interna e os clientes ficam na gestão.
+  const opcoes = await linhas(`
+    SELECT v.id::text AS id, b.nome, v.descricao
+    FROM variacao v JOIN brinquedo b ON b.id = v.brinquedo_id
+    WHERE v.ativa AND v.qtd_total > v.qtd_manutencao
+    ORDER BY lower(b.nome), lower(v.descricao), v.id`);
+  res.json(opcoes);
+});
+
 const limitar = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 60,
@@ -46,7 +57,19 @@ const limitar = rateLimit({
   message: { erro: "Muitos pedidos. Tente novamente mais tarde." },
 });
 
-router.post("/", autenticarSite, limitar, async (req, res) => {
+// A função autenticada fornece o IP visto pela Netlify. Clientes do navegador
+// não escolhem este cabeçalho. Outros chamadores continuam sob o limite global.
+const limitarVisitante = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skip: (req) => !isIP(req.get("X-Pedidos-IP") || ""),
+  keyGenerator: (req) => ipKeyGenerator(req.get("X-Pedidos-IP")),
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { erro: "Muitos pedidos. Tente novamente em 15 minutos." },
+});
+
+router.post("/", autenticarSite, limitarVisitante, limitar, async (req, res) => {
   const p = req.body;
   // O formulário deixa este campo escondido e vazio. Um robô que o preencher
   // recebe o mesmo aviso genérico, mas nenhuma festa entra na agenda.
@@ -57,6 +80,11 @@ router.post("/", autenticarSite, limitar, async (req, res) => {
     exigir(["string", "number"].includes(typeof item.variacao_id), "Variação inválida.");
     return { variacao_id: item.variacao_id, quantidade: item.quantidade };
   });
+  const email = texto(p.cliente_email ?? "", "o e-mail", 254);
+  exigir(!email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), "Confira o e-mail.");
+  const mensagem = texto(p.observacoes ?? "", "as observações", 2000);
+  // O app já mostra observações na festa. Assim a dona também vê o e-mail opcional.
+  const observacoes = [email && "E-mail: " + email, mensagem].filter(Boolean).join("\n");
   try {
     // A lista explícita impede que o formulário escolha preço, pagamento ou situação.
     await agenda.salvar(null, {
@@ -66,7 +94,7 @@ router.post("/", autenticarSite, limitar, async (req, res) => {
       endereco: p.endereco,
       inicio: p.inicio,
       fim: p.fim,
-      observacoes: p.observacoes,
+      observacoes,
       status: "pendente",
       itens,
     }, "site");

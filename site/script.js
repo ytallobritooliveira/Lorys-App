@@ -3,34 +3,6 @@
             navLinks.classList.toggle('active');
         }
 
-        function enviarFormulario(event) {
-            event.preventDefault();
-            
-            // Pega os valores do formulário
-            const nome = event.target.querySelector('input[type="text"]').value;
-            const telefone = event.target.querySelector('input[type="tel"]').value;
-            const email = event.target.querySelector('input[type="email"]').value;
-            const mensagem = event.target.querySelector('textarea').value;
-            
-            // Monta a mensagem para o WhatsApp
-            const textoWhatsApp = `*Nova Solicitação de Orçamento*%0A%0A` +
-                `*Nome:* ${encodeURIComponent(nome)}%0A` +
-                `*Telefone:* ${encodeURIComponent(telefone)}%0A` +
-                `*E-mail:* ${encodeURIComponent(email)}%0A%0A` +
-                `*Mensagem:*%0A${encodeURIComponent(mensagem)}`;
-            
-            // COLOQUE SEU NÚMERO AQUI (com DDI + DDD, sem espaços ou caracteres especiais)
-            // Exemplo: 5511999999999 (55 = Brasil, 11 = DDD de SP, 999999999 = número)
-            const numeroWhatsApp = '5511988681520'; // ⚠️ ALTERE AQUI!
-            
-            // Abre o WhatsApp
-            window.open(`https://wa.me/${numeroWhatsApp}?text=${textoWhatsApp}`, '_blank');
-            
-            // Limpa o formulário
-            event.target.reset();
-            alert('Você será redirecionado para o WhatsApp! 💬');
-        }
-
         function pesquisarBrinquedos() {
             const input = document.getElementById('searchInput');
             const filtro = input.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');

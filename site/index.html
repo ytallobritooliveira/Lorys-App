@@ -428,24 +428,54 @@
             <p class="section-subtitle">Entre em contato e faça seu orçamento sem compromisso <br>Preços a combinar</p>
             <div class="contato-content">
                 <div class="contato-form">
-                    <form onsubmit="enviarFormulario(event)">
-                        <div class="form-group">
-                            <label>Nome Completo</label>
-                            <input type="text" required placeholder="Seu nome">
-                        </div>
-                        <div class="form-group">
-                            <label>Telefone/WhatsApp</label>
-                            <input type="tel" required placeholder="(00) 00000-0000">
-                        </div>
-                        <div class="form-group">
-                            <label>E-mail</label>
-                            <input type="email" required placeholder="seu@email.com">
-                        </div>
-                        <div class="form-group">
-                            <label>Mensagem</label>
-                            <textarea required placeholder="Conte-nos sobre seu evento, data, horário e brinquedos desejados..."></textarea>
-                        </div>
-                        <button type="submit" class="btn-submit">Enviar Mensagem</button>
+                    <form id="pedido-festa" method="post" action="/.netlify/functions/pedidos">
+                        <fieldset id="dados-pedido">
+                            <legend>Dados da festa</legend>
+                            <div class="form-group">
+                                <label for="pedido-nome">Seu nome</label>
+                                <input id="pedido-nome" name="cliente_nome" autocomplete="name" required maxlength="150">
+                            </div>
+                            <div class="form-group">
+                                <label for="pedido-fone">WhatsApp com DDD</label>
+                                <input id="pedido-fone" name="cliente_telefone" type="tel" autocomplete="tel" required maxlength="30" placeholder="(11) 99999-9999">
+                            </div>
+                            <div class="form-group">
+                                <label for="pedido-email">E-mail (opcional)</label>
+                                <input id="pedido-email" name="cliente_email" type="email" autocomplete="email" maxlength="254">
+                            </div>
+                            <div class="form-group">
+                                <label for="pedido-endereco">Endereço da festa</label>
+                                <input id="pedido-endereco" name="endereco" required maxlength="350" placeholder="Rua, número, bairro e cidade">
+                            </div>
+                            <div class="pedido-horarios">
+                                <div class="form-group">
+                                    <label for="pedido-inicio">Início da festa</label>
+                                    <input id="pedido-inicio" name="inicio" type="datetime-local" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="pedido-fim">Término da festa</label>
+                                    <input id="pedido-fim" name="fim" type="datetime-local" required>
+                                </div>
+                            </div>
+                            <p class="pedido-fuso">Use o horário de São Paulo.</p>
+                            <fieldset id="pedido-itens">
+                                <legend>Brinquedos e quantidades</legend>
+                                <p id="estado-catalogo" role="status"></p>
+                                <div id="linhas-pedido"></div>
+                                <button type="button" class="pedido-secundario" id="tentar-catalogo" hidden>Carregar brinquedos novamente</button>
+                                <button type="button" class="pedido-secundario" id="mais-item" disabled>+ Adicionar outro item</button>
+                            </fieldset>
+                            <div class="form-group">
+                                <label for="pedido-obs">Observações (opcional)</label>
+                                <textarea id="pedido-obs" name="observacoes" maxlength="1600" placeholder="Há escadas ou alguma orientação para a entrega?"></textarea>
+                            </div>
+                            <div hidden aria-hidden="true">
+                                <label>Website <input name="website" tabindex="-1" autocomplete="off"></label>
+                            </div>
+                            <button id="enviar-pedido" type="submit" class="btn-submit" disabled>Solicitar orçamento</button>
+                        </fieldset>
+                        <p id="estado-pedido" role="status" aria-live="polite"></p>
+                        <noscript>Ative o JavaScript para solicitar pelo site ou entre em contato pelo telefone ao lado.</noscript>
                     </form>
                 </div>
                 <div class="contato-info">
@@ -530,4 +560,5 @@
         </div>
     </footer>
 <script src="script.js"></script>
+<script src="pedido.js" defer></script>
 </body>

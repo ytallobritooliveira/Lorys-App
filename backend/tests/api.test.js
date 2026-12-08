@@ -312,11 +312,28 @@ test("API de gestão com PostgreSQL", async (t) => {
     const p = {
       ...festa(v.id, "2190-06-15T14:00:00-03:00", "2190-06-15T16:00:00-03:00"),
       status: "confirmado", origem: "manual", pago: true, valor_total_centavos: 9000,
+      cliente_email: "contato@example.invalid", observacoes: "Interfone 2",
       itens: [{ variacao_id: v.id, quantidade: 1, preco_unitario_centavos: 5000 }],
     };
     delete process.env.PEDIDOS_API_KEY;
     assert.equal((await enviar(p)).status, 503);
     process.env.PEDIDOS_API_KEY = chave;
+    process.env.LORYS_API_URL = base;
+    const { default: pelaNetlify } = await import("../../netlify/functions/pedidos.mjs");
+    const urlFormulario = origem + "/.netlify/functions/pedidos";
+    const ponte = (metodo, corpo, ip = "192.0.2.10") => pelaNetlify(new Request(urlFormulario, {
+      method: metodo, headers: { Origin: origem, "Content-Type": "application/json" },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    }), { ip });
+    const catalogo = await (await ponte("GET")).json();
+    assert.ok(catalogo.some((i) => i.id === String(v.id)));
+    assert.ok(catalogo.every((i) => Object.keys(i).sort().join() === "descricao,id,nome"));
+    assert.ok(!catalogo.some((i) => i.descricao === "Crepe")); // arquivada no teste anterior
+    assert.equal((await ponte("PUT")).status, 405);
+    assert.equal((await pelaNetlify(new Request(urlFormulario, {
+      headers: { Origin: "https://outro.example" },
+    }), {})).status, 403);
+    assert.equal((await ponte("POST", { ...p, cliente_email: "inválido" })).status, 400);
     assert.equal((await enviar(p, "")).status, 401);
     assert.equal((await enviar(p, chave, "https://invalido.example")).status, 403);
     const preflight = await fetch(rota, { method: "OPTIONS", headers: { Origin: origem } });
@@ -332,7 +349,7 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal((await doDia()).length, 0);
 
     // Reenvio concorrente da mesma chave de criação após uma falha de rede.
-    const repetidos = await Promise.all([enviar(p), enviar(p)]);
+    const repetidos = await Promise.all([ponte("POST", p), ponte("POST", p)]);
     for (const r of repetidos) {
       assert.equal(r.status, 202);
       assert.deepEqual(await r.json(), { mensagem: "Pedido recebido para análise." });
@@ -341,6 +358,7 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal((await doDia()).length, 1);
     assert.equal(primeiro.origem, "site");
     assert.equal(primeiro.status, "pendente");
+    assert.equal(primeiro.observacoes, "E-mail: contato@example.invalid\nInterfone 2");
     assert.equal(primeiro.pago, false);
     assert.equal(primeiro.valor_total_centavos, null);
     assert.equal(primeiro.itens[0].preco_unitario_centavos, null);
@@ -361,7 +379,12 @@ test("API de gestão com PostgreSQL", async (t) => {
     });
     assert.equal(recusado.status, "cancelado");
 
-    // Com o limite atingido, a rota rejeita novos envios até a janela expirar.
+    for (let i = 0; i < 10; i++) {
+      assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.11")).status, 202);
+    }
+    assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.11")).status, 429);
+    assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.12")).status, 202);
+    // Com o limite global atingido, a rota rejeita novos envios até a janela expirar.
     let resposta;
     for (let i = 0; i <= 60; i++) {
       resposta = await enviar({ website: "robô" });

@@ -1,0 +1,170 @@
+// O navegador fala só com o próprio site. A função da Netlify chama a agenda.
+(() => {
+    const form = document.getElementById("pedido-festa");
+    const campos = form.elements;
+    const linhas = document.getElementById("linhas-pedido");
+    const estadoCatalogo = document.getElementById("estado-catalogo");
+    const tentar = document.getElementById("tentar-catalogo");
+    const adicionar = document.getElementById("mais-item");
+    const enviar = document.getElementById("enviar-pedido");
+    const estado = document.getElementById("estado-pedido");
+    const dados = document.getElementById("dados-pedido");
+    let opcoes = [];
+    let carregando = false;
+    let enviando = false;
+    let anterior;
+
+    function atualizarEscolhas() {
+        const seletores = Array.from(linhas.querySelectorAll("select"));
+        const escolhidos = new Set(seletores.map((s) => s.value).filter(Boolean));
+        for (const seletor of seletores) {
+            for (const opcao of seletor.options) {
+                opcao.disabled = !!opcao.value && opcao.value !== seletor.value && escolhidos.has(opcao.value);
+            }
+        }
+        for (const botao of linhas.querySelectorAll("button")) botao.hidden = seletores.length === 1;
+        adicionar.disabled = seletores.length >= Math.min(opcoes.length, 200);
+        enviar.disabled = seletores.length === 0;
+    }
+
+    function adicionarLinha(focar = false) {
+        const linha = document.createElement("div");
+        linha.className = "pedido-linha";
+        // Só a estrutura fixa usa HTML. Os nomes do estoque entram como texto.
+        linha.innerHTML = '<div class="form-group"><label>Brinquedo ou variação<select required></select></label></div>' +
+            '<div class="form-group"><label>Quantidade<input type="number" inputmode="numeric" min="1" max="2147483647" step="1" value="1" required></label></div>' +
+            '<button type="button" class="pedido-secundario">Remover item</button>';
+        const seletor = linha.querySelector("select");
+        seletor.add(new Option("Escolha um item", ""));
+        for (const v of opcoes) seletor.add(new Option(v.nome + " · " + v.descricao, v.id));
+        seletor.addEventListener("change", atualizarEscolhas);
+        linha.querySelector("button").addEventListener("click", () => {
+            linha.remove();
+            atualizarEscolhas();
+            adicionar.focus();
+        });
+        linhas.append(linha);
+        atualizarEscolhas();
+        if (focar) seletor.focus();
+    }
+
+    async function carregarCatalogo() {
+        if (carregando) return;
+        carregando = true;
+        tentar.hidden = true;
+        estadoCatalogo.textContent = "Buscando os brinquedos da locadora. Pode levar alguns instantes…";
+        try {
+            const r = await fetch(form.action, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(55_000) });
+            if (!r.ok) throw new Error();
+            opcoes = await r.json();
+            if (!Array.isArray(opcoes)) throw new Error();
+            linhas.replaceChildren();
+            if (opcoes.length) {
+                estadoCatalogo.textContent = "";
+                adicionarLinha();
+            } else {
+                estadoCatalogo.textContent = "Nenhum item disponível para solicitar no momento.";
+                tentar.hidden = false;
+            }
+        } catch {
+            estadoCatalogo.textContent = "Não conseguimos carregar os brinquedos. Tente novamente.";
+            tentar.hidden = false;
+        } finally {
+            carregando = false;
+        }
+    }
+    adicionar.addEventListener("click", () => adicionarLinha(true));
+    tentar.addEventListener("click", carregarCatalogo);
+    // Visitas à página inicial só acionam a API quando o cliente chega ao formulário.
+    if ("IntersectionObserver" in window) {
+        const observador = new IntersectionObserver((entradas) => {
+            if (entradas.some((e) => e.isIntersecting)) {
+                observador.disconnect();
+                carregarCatalogo();
+            }
+        }, { rootMargin: "200px" });
+        observador.observe(form);
+    } else {
+        carregarCatalogo();
+    }
+
+    // A mesma tentativa conserva a chave se a resposta se perder ou a página recarregar.
+    // O armazenamento desta aba guarda apenas a assinatura do pedido e a chave aleatória.
+    async function chaveDoPedido(pedido) {
+        const bytes = new TextEncoder().encode(JSON.stringify(pedido));
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+        const assinatura = Array.from(hash, (n) => n.toString(16).padStart(2, "0")).join("");
+        try { anterior ??= JSON.parse(sessionStorage.getItem("lorys.pedido")); } catch {}
+        if (anterior?.assinatura === assinatura) return anterior.chave;
+        anterior = { assinatura, chave: crypto.randomUUID() };
+        try { sessionStorage.setItem("lorys.pedido", JSON.stringify(anterior)); } catch {}
+        return anterior.chave;
+    }
+
+    function horario(campo) {
+        // A locadora atende no fuso de São Paulo, mesmo se o cliente estiver em outra região.
+        return campo.value + (campo.value.length === 16 ? ":00" : "") + "-03:00";
+    }
+
+    form.addEventListener("submit", async (evento) => {
+        evento.preventDefault();
+        if (enviando || !opcoes.length) return;
+        const inicio = horario(campos.inicio);
+        const fim = horario(campos.fim);
+        estado.dataset.erro = "sim";
+        if (new Date(inicio) <= new Date() || new Date(fim) <= new Date(inicio)) {
+            estado.textContent = "Escolha um início futuro e um término depois do início.";
+            return;
+        }
+        const telefone = campos.cliente_telefone.value.replace(/\D/g, "");
+        if (!/^(55)?\d{10,11}$/.test(telefone)) {
+            estado.textContent = "Informe um telefone com DDD.";
+            campos.cliente_telefone.focus();
+            return;
+        }
+        const pedido = {
+            cliente_nome: campos.cliente_nome.value.trim(),
+            cliente_telefone: telefone,
+            cliente_email: campos.cliente_email.value.trim(),
+            endereco: campos.endereco.value.trim(),
+            inicio, fim,
+            itens: Array.from(linhas.children, (linha) => ({
+                variacao_id: linha.querySelector("select").value,
+                quantidade: linha.querySelector("input").valueAsNumber,
+            })),
+            observacoes: campos.observacoes.value.trim(),
+            website: campos.website.value,
+        };
+        enviando = true;
+        dados.disabled = true;
+        estado.dataset.erro = "nao";
+        enviar.textContent = "Enviando…";
+        estado.textContent = "Enviando seu pedido à locadora. Aguarde alguns instantes.";
+        try {
+            pedido.chave_criacao = await chaveDoPedido(pedido);
+            const r = await fetch(form.action, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(pedido), signal: AbortSignal.timeout(55_000),
+            });
+            const retorno = await r.json();
+            if (r.status !== 202) {
+                estado.dataset.erro = "sim";
+                estado.textContent = retorno.erro || "O pedido não foi confirmado pelo site. Tente novamente.";
+                return;
+            }
+            form.reset();
+            linhas.replaceChildren();
+            adicionarLinha();
+            anterior = null;
+            try { sessionStorage.removeItem("lorys.pedido"); } catch {}
+            estado.textContent = "Pedido recebido! A Lory’s vai conferir a disponibilidade e falar com você pelo WhatsApp.";
+        } catch {
+            estado.dataset.erro = "sim";
+            estado.textContent = "Não conseguimos confirmar o recebimento. Seus dados continuam aqui. Tente enviar de novo.";
+        } finally {
+            dados.disabled = false;
+            enviando = false;
+            enviar.textContent = "Solicitar orçamento";
+        }
+    });
+})();

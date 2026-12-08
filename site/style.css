@@ -438,6 +438,41 @@
             gap: 2rem;
         }
 
+        #pedido-festa { color: #303640; text-align: left; }
+        #pedido-festa fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
+        #pedido-festa legend { font-size: 1.16rem; font-weight: 700; margin-bottom: 1rem; }
+        .pedido-horarios, .pedido-linha {
+            display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .pedido-horarios .form-group { margin-bottom: .3rem; min-width: 0; }
+        #pedido-festa input { min-width: 0; box-sizing: border-box; }
+        #pedido-festa input, #pedido-festa textarea { font-family: inherit; }
+        .pedido-fuso, #estado-catalogo, #estado-pedido { font-size: .95rem; line-height: 1.5; }
+        .pedido-fuso, #pedido-festa #pedido-itens { margin-bottom: 1.3rem; }
+        .pedido-linha { grid-template-columns: minmax(0, 1fr) 5.8rem auto; align-items: end; margin-bottom: .8rem; }
+        .pedido-linha .form-group { margin: 0; }
+        .pedido-linha select {
+            color: #303640; background: white; border: 2px solid #e0e0e0; border-radius: 8px;
+            font: inherit; width: 100%; min-height: 46px; padding: 8px; min-width: 0;
+        }
+        .pedido-secundario {
+            font: inherit; font-weight: 600; padding: .55rem .8rem;
+            border: 1px solid #1668a3; border-radius: 8px; background: white; color: #125885; cursor: pointer;
+        }
+        #pedido-festa button:disabled { opacity: .55; cursor: default; transform: none; }
+        #estado-pedido:not(:empty), #estado-catalogo:not(:empty) { margin: .75rem 0; }
+        #estado-pedido[data-erro="sim"] { color: #972343; }
+        #pedido-festa :focus-visible { outline: 2px solid #155b9d; outline-offset: 2px; }
+        @media (max-width: 1000px) {
+            .pedido-horarios, .pedido-linha { grid-template-columns: minmax(0, 1fr); }
+            .pedido-linha .pedido-secundario { justify-self: start; }
+            .pedido-horarios { margin-bottom: .55rem; }
+        }
+        @media (max-width: 600px) {
+            .contato .container { padding-inline: 1rem; }
+            .contato-form { padding: 1.25rem; }
+        }
+
         .info-item {
             display: flex;
             align-items: center;
