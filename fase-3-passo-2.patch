@@ -1,0 +1,612 @@
+diff --git a/backend/prever-site.js b/backend/prever-site.js
+new file mode 100644
+index 0000000..10978b5
+--- /dev/null
++++ b/backend/prever-site.js
+@@ -0,0 +1,51 @@
++// Execute na raiz: node .\backend\prever-site.js
++// A prévia usa o mesmo banco do app. Cada envio aceito grava um pedido pendente.
++const path = require("node:path");
++const { once } = require("node:events");
++const { randomBytes } = require("node:crypto");
++const express = require("express");
++require("dotenv").config({ path: path.join(__dirname, ".env") });
++process.env.PEDIDOS_API_KEY = randomBytes(32).toString("hex");
++const api = require("./index");
++const banco = require("./config/banco");
++
++const servidores = [];
++async function iniciar(app) {
++  const servidor = app.listen(0, "127.0.0.1");
++  servidores.push(servidor);
++  await once(servidor, "listening");
++  return "http://127.0.0.1:" + servidor.address().port;
++}
++
++async function executar() {
++  process.env.LORYS_API_URL = await iniciar(api);
++  const { default: pedidos } = await import("../netlify/functions/pedidos.mjs");
++  const site = express();
++
++  // Este adaptador entrega à mesma função usada na Netlify um Request padrão.
++  site.all("/.netlify/functions/pedidos", express.raw({ type: "*/*", limit: "32kb" }), async (req, res) => {
++    const request = new Request(new URL(req.originalUrl, "http://" + req.get("host")), {
++      method: req.method,
++      headers: req.headers,
++      body: ["GET", "HEAD"].includes(req.method) ? undefined : req.body,
++    });
++    const resposta = await pedidos(request, { ip: "127.0.0.1" });
++    res.status(resposta.status).set(Object.fromEntries(resposta.headers)).send(await resposta.text());
++  });
++  site.use(express.static(path.join(__dirname, "../site")));
++  const endereco = await iniciar(site);
++  console.log("Abra no navegador deste PC: " + endereco + "/#contato");
++  console.log("Pedidos enviados aqui entram na agenda do banco configurado. Ctrl+C encerra a prévia.");
++}
++
++async function encerrar() {
++  await Promise.all(servidores.map((s) => new Promise((ok) => s.close(ok))));
++  await banco.close();
++}
++process.once("SIGINT", encerrar);
++process.once("SIGTERM", encerrar);
++executar().catch(async (erro) => {
++  console.error("Falha ao abrir a prévia:", erro.message);
++  process.exitCode = 1;
++  await encerrar();
++});
+diff --git a/backend/routes/pedidos.js b/backend/routes/pedidos.js
+index 2709c5a..66c9d07 100644
+--- a/backend/routes/pedidos.js
++++ b/backend/routes/pedidos.js
+@@ -1,8 +1,9 @@
+ const express = require("express");
+ const { timingSafeEqual } = require("node:crypto");
+-const { rateLimit } = require("express-rate-limit");
++const { isIP } = require("node:net");
++const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
+ const agenda = require("../services/agenda");
+-const { exigir } = require("../services/dados");
++const { exigir, linhas, texto } = require("../services/dados");
+ 
+ const router = express.Router();
+ const origens = new Set(["https://lorysbrinquedos.com.br", "https://www.lorysbrinquedos.com.br"]);
+@@ -37,6 +38,16 @@ function autenticarSite(req, res, next) {
+   next();
+ }
+ 
++router.get("/catalogo", autenticarSite, async (req, res) => {
++  // Somente as variações alugáveis. A quantidade interna e os clientes ficam na gestão.
++  const opcoes = await linhas(`
++    SELECT v.id::text AS id, b.nome, v.descricao
++    FROM variacao v JOIN brinquedo b ON b.id = v.brinquedo_id
++    WHERE v.ativa AND v.qtd_total > v.qtd_manutencao
++    ORDER BY lower(b.nome), lower(v.descricao), v.id`);
++  res.json(opcoes);
++});
++
+ const limitar = rateLimit({
+   windowMs: 15 * 60 * 1000,
+   limit: 60,
+@@ -46,7 +57,19 @@ const limitar = rateLimit({
+   message: { erro: "Muitos pedidos. Tente novamente mais tarde." },
+ });
+ 
+-router.post("/", autenticarSite, limitar, async (req, res) => {
++// A função autenticada fornece o IP visto pela Netlify. Clientes do navegador
++// não escolhem este cabeçalho. Outros chamadores continuam sob o limite global.
++const limitarVisitante = rateLimit({
++  windowMs: 15 * 60 * 1000,
++  limit: 10,
++  skip: (req) => !isIP(req.get("X-Pedidos-IP") || ""),
++  keyGenerator: (req) => ipKeyGenerator(req.get("X-Pedidos-IP")),
++  standardHeaders: "draft-8",
++  legacyHeaders: false,
++  message: { erro: "Muitos pedidos. Tente novamente em 15 minutos." },
++});
++
++router.post("/", autenticarSite, limitarVisitante, limitar, async (req, res) => {
+   const p = req.body;
+   // O formulário deixa este campo escondido e vazio. Um robô que o preencher
+   // recebe o mesmo aviso genérico, mas nenhuma festa entra na agenda.
+@@ -57,6 +80,11 @@ router.post("/", autenticarSite, limitar, async (req, res) => {
+     exigir(["string", "number"].includes(typeof item.variacao_id), "Variação inválida.");
+     return { variacao_id: item.variacao_id, quantidade: item.quantidade };
+   });
++  const email = texto(p.cliente_email ?? "", "o e-mail", 254);
++  exigir(!email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), "Confira o e-mail.");
++  const mensagem = texto(p.observacoes ?? "", "as observações", 2000);
++  // O app já mostra observações na festa. Assim a dona também vê o e-mail opcional.
++  const observacoes = [email && "E-mail: " + email, mensagem].filter(Boolean).join("\n");
+   try {
+     // A lista explícita impede que o formulário escolha preço, pagamento ou situação.
+     await agenda.salvar(null, {
+@@ -66,7 +94,7 @@ router.post("/", autenticarSite, limitar, async (req, res) => {
+       endereco: p.endereco,
+       inicio: p.inicio,
+       fim: p.fim,
+-      observacoes: p.observacoes,
++      observacoes,
+       status: "pendente",
+       itens,
+     }, "site");
+diff --git a/backend/tests/api.test.js b/backend/tests/api.test.js
+index 3a5e7fc..6790347 100644
+--- a/backend/tests/api.test.js
++++ b/backend/tests/api.test.js
+@@ -312,11 +312,28 @@ test("API de gestão com PostgreSQL", async (t) => {
+     const p = {
+       ...festa(v.id, "2190-06-15T14:00:00-03:00", "2190-06-15T16:00:00-03:00"),
+       status: "confirmado", origem: "manual", pago: true, valor_total_centavos: 9000,
++      cliente_email: "contato@example.invalid", observacoes: "Interfone 2",
+       itens: [{ variacao_id: v.id, quantidade: 1, preco_unitario_centavos: 5000 }],
+     };
+     delete process.env.PEDIDOS_API_KEY;
+     assert.equal((await enviar(p)).status, 503);
+     process.env.PEDIDOS_API_KEY = chave;
++    process.env.LORYS_API_URL = base;
++    const { default: pelaNetlify } = await import("../../netlify/functions/pedidos.mjs");
++    const urlFormulario = origem + "/.netlify/functions/pedidos";
++    const ponte = (metodo, corpo, ip = "192.0.2.10") => pelaNetlify(new Request(urlFormulario, {
++      method: metodo, headers: { Origin: origem, "Content-Type": "application/json" },
++      body: corpo === undefined ? undefined : JSON.stringify(corpo),
++    }), { ip });
++    const catalogo = await (await ponte("GET")).json();
++    assert.ok(catalogo.some((i) => i.id === String(v.id)));
++    assert.ok(catalogo.every((i) => Object.keys(i).sort().join() === "descricao,id,nome"));
++    assert.ok(!catalogo.some((i) => i.descricao === "Crepe")); // arquivada no teste anterior
++    assert.equal((await ponte("PUT")).status, 405);
++    assert.equal((await pelaNetlify(new Request(urlFormulario, {
++      headers: { Origin: "https://outro.example" },
++    }), {})).status, 403);
++    assert.equal((await ponte("POST", { ...p, cliente_email: "inválido" })).status, 400);
+     assert.equal((await enviar(p, "")).status, 401);
+     assert.equal((await enviar(p, chave, "https://invalido.example")).status, 403);
+     const preflight = await fetch(rota, { method: "OPTIONS", headers: { Origin: origem } });
+@@ -332,7 +349,7 @@ test("API de gestão com PostgreSQL", async (t) => {
+     assert.equal((await doDia()).length, 0);
+ 
+     // Reenvio concorrente da mesma chave de criação após uma falha de rede.
+-    const repetidos = await Promise.all([enviar(p), enviar(p)]);
++    const repetidos = await Promise.all([ponte("POST", p), ponte("POST", p)]);
+     for (const r of repetidos) {
+       assert.equal(r.status, 202);
+       assert.deepEqual(await r.json(), { mensagem: "Pedido recebido para análise." });
+@@ -341,6 +358,7 @@ test("API de gestão com PostgreSQL", async (t) => {
+     assert.equal((await doDia()).length, 1);
+     assert.equal(primeiro.origem, "site");
+     assert.equal(primeiro.status, "pendente");
++    assert.equal(primeiro.observacoes, "E-mail: contato@example.invalid\nInterfone 2");
+     assert.equal(primeiro.pago, false);
+     assert.equal(primeiro.valor_total_centavos, null);
+     assert.equal(primeiro.itens[0].preco_unitario_centavos, null);
+@@ -361,7 +379,12 @@ test("API de gestão com PostgreSQL", async (t) => {
+     });
+     assert.equal(recusado.status, "cancelado");
+ 
+-    // Com o limite atingido, a rota rejeita novos envios até a janela expirar.
++    for (let i = 0; i < 10; i++) {
++      assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.11")).status, 202);
++    }
++    assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.11")).status, 429);
++    assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.12")).status, 202);
++    // Com o limite global atingido, a rota rejeita novos envios até a janela expirar.
+     let resposta;
+     for (let i = 0; i <= 60; i++) {
+       resposta = await enviar({ website: "robô" });
+diff --git a/netlify.toml b/netlify.toml
+new file mode 100644
+index 0000000..8d20c45
+--- /dev/null
++++ b/netlify.toml
+@@ -0,0 +1,3 @@
++[build]
++  publish = "site"
++  functions = "netlify/functions"
+diff --git a/netlify/functions/pedidos.mjs b/netlify/functions/pedidos.mjs
+new file mode 100644
+index 0000000..2e23fcc
+--- /dev/null
++++ b/netlify/functions/pedidos.mjs
+@@ -0,0 +1,49 @@
++// Só esta função e a API conhecem a chave. O site chama esta função no próprio domínio.
++const resposta = (dados, status, extras = {}) => Response.json(dados, {
++  status, headers: { "Cache-Control": "no-store", ...extras },
++});
++
++export default async function pedidos(req, contexto) {
++  const post = req.method === "POST";
++  if (!post && req.method !== "GET") {
++    return resposta({ erro: "Método indisponível." }, 405, { Allow: "GET, POST" });
++  }
++  const origem = req.headers.get("Origin");
++  if (origem && origem !== new URL(req.url).origin) {
++    return resposta({ erro: "Origem inválida." }, 403);
++  }
++  const chave = process.env.PEDIDOS_API_KEY || "";
++  if (!/^[a-f0-9]{64}$/i.test(chave)) {
++    return resposta({ erro: "Os pedidos estão temporariamente indisponíveis." }, 503);
++  }
++  const headers = { "X-API-Key": chave };
++  let body;
++  if (post) {
++    if (req.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") {
++      return resposta({ erro: "Envie os dados do formulário." }, 415);
++    }
++    const limite = 32 * 1024;
++    if (Number(req.headers.get("Content-Length")) > limite) {
++      return resposta({ erro: "O pedido é muito grande." }, 413);
++    }
++    const bytes = await req.arrayBuffer();
++    if (bytes.byteLength > limite) return resposta({ erro: "O pedido é muito grande." }, 413);
++    body = bytes;
++    headers["Content-Type"] = "application/json";
++    if (contexto.ip) headers["X-Pedidos-IP"] = contexto.ip;
++  }
++  const base = process.env.LORYS_API_URL || "https://lorys-app.onrender.com";
++  try {
++    const r = await fetch(new URL(post ? "/pedidos" : "/pedidos/catalogo", base), {
++      method: req.method, headers, body, redirect: "error", signal: AbortSignal.timeout(45_000),
++    });
++    if (r.status === 401 || r.status === 403 || r.status >= 500) {
++      return resposta({ erro: "A agenda está indisponível. Tente novamente em instantes." }, 503);
++    }
++    const espera = r.headers.get("Retry-After");
++    return resposta(await r.json(), r.status, espera ? { "Retry-After": espera } : {});
++  } catch {
++    // Uma resposta pode se perder depois da gravação. O site repete o mesmo identificador.
++    return resposta({ erro: "A agenda demorou para responder. Tente novamente em instantes." }, 503);
++  }
++}
+diff --git a/site/index.html b/site/index.html
+index eadfa88..2c4e74a 100644
+--- a/site/index.html
++++ b/site/index.html
+@@ -428,24 +428,54 @@
+             <p class="section-subtitle">Entre em contato e faça seu orçamento sem compromisso <br>Preços a combinar</p>
+             <div class="contato-content">
+                 <div class="contato-form">
+-                    <form onsubmit="enviarFormulario(event)">
+-                        <div class="form-group">
+-                            <label>Nome Completo</label>
+-                            <input type="text" required placeholder="Seu nome">
+-                        </div>
+-                        <div class="form-group">
+-                            <label>Telefone/WhatsApp</label>
+-                            <input type="tel" required placeholder="(00) 00000-0000">
+-                        </div>
+-                        <div class="form-group">
+-                            <label>E-mail</label>
+-                            <input type="email" required placeholder="seu@email.com">
+-                        </div>
+-                        <div class="form-group">
+-                            <label>Mensagem</label>
+-                            <textarea required placeholder="Conte-nos sobre seu evento, data, horário e brinquedos desejados..."></textarea>
+-                        </div>
+-                        <button type="submit" class="btn-submit">Enviar Mensagem</button>
++                    <form id="pedido-festa" method="post" action="/.netlify/functions/pedidos">
++                        <fieldset id="dados-pedido">
++                            <legend>Dados da festa</legend>
++                            <div class="form-group">
++                                <label for="pedido-nome">Seu nome</label>
++                                <input id="pedido-nome" name="cliente_nome" autocomplete="name" required maxlength="150">
++                            </div>
++                            <div class="form-group">
++                                <label for="pedido-fone">WhatsApp com DDD</label>
++                                <input id="pedido-fone" name="cliente_telefone" type="tel" autocomplete="tel" required maxlength="30" placeholder="(11) 99999-9999">
++                            </div>
++                            <div class="form-group">
++                                <label for="pedido-email">E-mail (opcional)</label>
++                                <input id="pedido-email" name="cliente_email" type="email" autocomplete="email" maxlength="254">
++                            </div>
++                            <div class="form-group">
++                                <label for="pedido-endereco">Endereço da festa</label>
++                                <input id="pedido-endereco" name="endereco" required maxlength="350" placeholder="Rua, número, bairro e cidade">
++                            </div>
++                            <div class="pedido-horarios">
++                                <div class="form-group">
++                                    <label for="pedido-inicio">Início da festa</label>
++                                    <input id="pedido-inicio" name="inicio" type="datetime-local" required>
++                                </div>
++                                <div class="form-group">
++                                    <label for="pedido-fim">Término da festa</label>
++                                    <input id="pedido-fim" name="fim" type="datetime-local" required>
++                                </div>
++                            </div>
++                            <p class="pedido-fuso">Use o horário de São Paulo.</p>
++                            <fieldset id="pedido-itens">
++                                <legend>Brinquedos e quantidades</legend>
++                                <p id="estado-catalogo" role="status"></p>
++                                <div id="linhas-pedido"></div>
++                                <button type="button" class="pedido-secundario" id="tentar-catalogo" hidden>Carregar brinquedos novamente</button>
++                                <button type="button" class="pedido-secundario" id="mais-item" disabled>+ Adicionar outro item</button>
++                            </fieldset>
++                            <div class="form-group">
++                                <label for="pedido-obs">Observações (opcional)</label>
++                                <textarea id="pedido-obs" name="observacoes" maxlength="1600" placeholder="Há escadas ou alguma orientação para a entrega?"></textarea>
++                            </div>
++                            <div hidden aria-hidden="true">
++                                <label>Website <input name="website" tabindex="-1" autocomplete="off"></label>
++                            </div>
++                            <button id="enviar-pedido" type="submit" class="btn-submit" disabled>Solicitar orçamento</button>
++                        </fieldset>
++                        <p id="estado-pedido" role="status" aria-live="polite"></p>
++                        <noscript>Ative o JavaScript para solicitar pelo site ou entre em contato pelo telefone ao lado.</noscript>
+                     </form>
+                 </div>
+                 <div class="contato-info">
+@@ -530,4 +560,5 @@
+         </div>
+     </footer>
+ <script src="script.js"></script>
++<script src="pedido.js" defer></script>
+ </body>
+\ No newline at end of file
+diff --git a/site/pedido.js b/site/pedido.js
+new file mode 100644
+index 0000000..9f8c552
+--- /dev/null
++++ b/site/pedido.js
+@@ -0,0 +1,170 @@
++// O navegador fala só com o próprio site. A função da Netlify chama a agenda.
++(() => {
++    const form = document.getElementById("pedido-festa");
++    const campos = form.elements;
++    const linhas = document.getElementById("linhas-pedido");
++    const estadoCatalogo = document.getElementById("estado-catalogo");
++    const tentar = document.getElementById("tentar-catalogo");
++    const adicionar = document.getElementById("mais-item");
++    const enviar = document.getElementById("enviar-pedido");
++    const estado = document.getElementById("estado-pedido");
++    const dados = document.getElementById("dados-pedido");
++    let opcoes = [];
++    let carregando = false;
++    let enviando = false;
++    let anterior;
++
++    function atualizarEscolhas() {
++        const seletores = Array.from(linhas.querySelectorAll("select"));
++        const escolhidos = new Set(seletores.map((s) => s.value).filter(Boolean));
++        for (const seletor of seletores) {
++            for (const opcao of seletor.options) {
++                opcao.disabled = !!opcao.value && opcao.value !== seletor.value && escolhidos.has(opcao.value);
++            }
++        }
++        for (const botao of linhas.querySelectorAll("button")) botao.hidden = seletores.length === 1;
++        adicionar.disabled = seletores.length >= Math.min(opcoes.length, 200);
++        enviar.disabled = seletores.length === 0;
++    }
++
++    function adicionarLinha(focar = false) {
++        const linha = document.createElement("div");
++        linha.className = "pedido-linha";
++        // Só a estrutura fixa usa HTML. Os nomes do estoque entram como texto.
++        linha.innerHTML = '<div class="form-group"><label>Brinquedo ou variação<select required></select></label></div>' +
++            '<div class="form-group"><label>Quantidade<input type="number" inputmode="numeric" min="1" max="2147483647" step="1" value="1" required></label></div>' +
++            '<button type="button" class="pedido-secundario">Remover item</button>';
++        const seletor = linha.querySelector("select");
++        seletor.add(new Option("Escolha um item", ""));
++        for (const v of opcoes) seletor.add(new Option(v.nome + " · " + v.descricao, v.id));
++        seletor.addEventListener("change", atualizarEscolhas);
++        linha.querySelector("button").addEventListener("click", () => {
++            linha.remove();
++            atualizarEscolhas();
++            adicionar.focus();
++        });
++        linhas.append(linha);
++        atualizarEscolhas();
++        if (focar) seletor.focus();
++    }
++
++    async function carregarCatalogo() {
++        if (carregando) return;
++        carregando = true;
++        tentar.hidden = true;
++        estadoCatalogo.textContent = "Buscando os brinquedos da locadora. Pode levar alguns instantes…";
++        try {
++            const r = await fetch(form.action, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(55_000) });
++            if (!r.ok) throw new Error();
++            opcoes = await r.json();
++            if (!Array.isArray(opcoes)) throw new Error();
++            linhas.replaceChildren();
++            if (opcoes.length) {
++                estadoCatalogo.textContent = "";
++                adicionarLinha();
++            } else {
++                estadoCatalogo.textContent = "Nenhum item disponível para solicitar no momento.";
++                tentar.hidden = false;
++            }
++        } catch {
++            estadoCatalogo.textContent = "Não conseguimos carregar os brinquedos. Tente novamente.";
++            tentar.hidden = false;
++        } finally {
++            carregando = false;
++        }
++    }
++    adicionar.addEventListener("click", () => adicionarLinha(true));
++    tentar.addEventListener("click", carregarCatalogo);
++    // Visitas à página inicial só acionam a API quando o cliente chega ao formulário.
++    if ("IntersectionObserver" in window) {
++        const observador = new IntersectionObserver((entradas) => {
++            if (entradas.some((e) => e.isIntersecting)) {
++                observador.disconnect();
++                carregarCatalogo();
++            }
++        }, { rootMargin: "200px" });
++        observador.observe(form);
++    } else {
++        carregarCatalogo();
++    }
++
++    // A mesma tentativa conserva a chave se a resposta se perder ou a página recarregar.
++    // O armazenamento desta aba guarda apenas a assinatura do pedido e a chave aleatória.
++    async function chaveDoPedido(pedido) {
++        const bytes = new TextEncoder().encode(JSON.stringify(pedido));
++        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
++        const assinatura = Array.from(hash, (n) => n.toString(16).padStart(2, "0")).join("");
++        try { anterior ??= JSON.parse(sessionStorage.getItem("lorys.pedido")); } catch {}
++        if (anterior?.assinatura === assinatura) return anterior.chave;
++        anterior = { assinatura, chave: crypto.randomUUID() };
++        try { sessionStorage.setItem("lorys.pedido", JSON.stringify(anterior)); } catch {}
++        return anterior.chave;
++    }
++
++    function horario(campo) {
++        // A locadora atende no fuso de São Paulo, mesmo se o cliente estiver em outra região.
++        return campo.value + (campo.value.length === 16 ? ":00" : "") + "-03:00";
++    }
++
++    form.addEventListener("submit", async (evento) => {
++        evento.preventDefault();
++        if (enviando || !opcoes.length) return;
++        const inicio = horario(campos.inicio);
++        const fim = horario(campos.fim);
++        estado.dataset.erro = "sim";
++        if (new Date(inicio) <= new Date() || new Date(fim) <= new Date(inicio)) {
++            estado.textContent = "Escolha um início futuro e um término depois do início.";
++            return;
++        }
++        const telefone = campos.cliente_telefone.value.replace(/\D/g, "");
++        if (!/^(55)?\d{10,11}$/.test(telefone)) {
++            estado.textContent = "Informe um telefone com DDD.";
++            campos.cliente_telefone.focus();
++            return;
++        }
++        const pedido = {
++            cliente_nome: campos.cliente_nome.value.trim(),
++            cliente_telefone: telefone,
++            cliente_email: campos.cliente_email.value.trim(),
++            endereco: campos.endereco.value.trim(),
++            inicio, fim,
++            itens: Array.from(linhas.children, (linha) => ({
++                variacao_id: linha.querySelector("select").value,
++                quantidade: linha.querySelector("input").valueAsNumber,
++            })),
++            observacoes: campos.observacoes.value.trim(),
++            website: campos.website.value,
++        };
++        enviando = true;
++        dados.disabled = true;
++        estado.dataset.erro = "nao";
++        enviar.textContent = "Enviando…";
++        estado.textContent = "Enviando seu pedido à locadora. Aguarde alguns instantes.";
++        try {
++            pedido.chave_criacao = await chaveDoPedido(pedido);
++            const r = await fetch(form.action, {
++                method: "POST", headers: { "Content-Type": "application/json" },
++                body: JSON.stringify(pedido), signal: AbortSignal.timeout(55_000),
++            });
++            const retorno = await r.json();
++            if (r.status !== 202) {
++                estado.dataset.erro = "sim";
++                estado.textContent = retorno.erro || "O pedido não foi confirmado pelo site. Tente novamente.";
++                return;
++            }
++            form.reset();
++            linhas.replaceChildren();
++            adicionarLinha();
++            anterior = null;
++            try { sessionStorage.removeItem("lorys.pedido"); } catch {}
++            estado.textContent = "Pedido recebido! A Lory’s vai conferir a disponibilidade e falar com você pelo WhatsApp.";
++        } catch {
++            estado.dataset.erro = "sim";
++            estado.textContent = "Não conseguimos confirmar o recebimento. Seus dados continuam aqui. Tente enviar de novo.";
++        } finally {
++            dados.disabled = false;
++            enviando = false;
++            enviar.textContent = "Solicitar orçamento";
++        }
++    });
++})();
+diff --git a/site/script.js b/site/script.js
+index 96601e1..2f61a57 100644
+--- a/site/script.js
++++ b/site/script.js
+@@ -3,34 +3,6 @@
+             navLinks.classList.toggle('active');
+         }
+ 
+-        function enviarFormulario(event) {
+-            event.preventDefault();
+-            
+-            // Pega os valores do formulário
+-            const nome = event.target.querySelector('input[type="text"]').value;
+-            const telefone = event.target.querySelector('input[type="tel"]').value;
+-            const email = event.target.querySelector('input[type="email"]').value;
+-            const mensagem = event.target.querySelector('textarea').value;
+-            
+-            // Monta a mensagem para o WhatsApp
+-            const textoWhatsApp = `*Nova Solicitação de Orçamento*%0A%0A` +
+-                `*Nome:* ${encodeURIComponent(nome)}%0A` +
+-                `*Telefone:* ${encodeURIComponent(telefone)}%0A` +
+-                `*E-mail:* ${encodeURIComponent(email)}%0A%0A` +
+-                `*Mensagem:*%0A${encodeURIComponent(mensagem)}`;
+-            
+-            // COLOQUE SEU NÚMERO AQUI (com DDI + DDD, sem espaços ou caracteres especiais)
+-            // Exemplo: 5511999999999 (55 = Brasil, 11 = DDD de SP, 999999999 = número)
+-            const numeroWhatsApp = '5511988681520'; // ⚠️ ALTERE AQUI!
+-            
+-            // Abre o WhatsApp
+-            window.open(`https://wa.me/${numeroWhatsApp}?text=${textoWhatsApp}`, '_blank');
+-            
+-            // Limpa o formulário
+-            event.target.reset();
+-            alert('Você será redirecionado para o WhatsApp! 💬');
+-        }
+-
+         function pesquisarBrinquedos() {
+             const input = document.getElementById('searchInput');
+             const filtro = input.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+diff --git a/site/style.css b/site/style.css
+index 34c3fb0..8955944 100644
+--- a/site/style.css
++++ b/site/style.css
+@@ -438,6 +438,41 @@
+             gap: 2rem;
+         }
+ 
++        #pedido-festa { color: #303640; text-align: left; }
++        #pedido-festa fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
++        #pedido-festa legend { font-size: 1.16rem; font-weight: 700; margin-bottom: 1rem; }
++        .pedido-horarios, .pedido-linha {
++            display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr));
++        }
++        .pedido-horarios .form-group { margin-bottom: .3rem; min-width: 0; }
++        #pedido-festa input { min-width: 0; box-sizing: border-box; }
++        #pedido-festa input, #pedido-festa textarea { font-family: inherit; }
++        .pedido-fuso, #estado-catalogo, #estado-pedido { font-size: .95rem; line-height: 1.5; }
++        .pedido-fuso, #pedido-festa #pedido-itens { margin-bottom: 1.3rem; }
++        .pedido-linha { grid-template-columns: minmax(0, 1fr) 5.8rem auto; align-items: end; margin-bottom: .8rem; }
++        .pedido-linha .form-group { margin: 0; }
++        .pedido-linha select {
++            color: #303640; background: white; border: 2px solid #e0e0e0; border-radius: 8px;
++            font: inherit; width: 100%; min-height: 46px; padding: 8px; min-width: 0;
++        }
++        .pedido-secundario {
++            font: inherit; font-weight: 600; padding: .55rem .8rem;
++            border: 1px solid #1668a3; border-radius: 8px; background: white; color: #125885; cursor: pointer;
++        }
++        #pedido-festa button:disabled { opacity: .55; cursor: default; transform: none; }
++        #estado-pedido:not(:empty), #estado-catalogo:not(:empty) { margin: .75rem 0; }
++        #estado-pedido[data-erro="sim"] { color: #972343; }
++        #pedido-festa :focus-visible { outline: 2px solid #155b9d; outline-offset: 2px; }
++        @media (max-width: 1000px) {
++            .pedido-horarios, .pedido-linha { grid-template-columns: minmax(0, 1fr); }
++            .pedido-linha .pedido-secundario { justify-self: start; }
++            .pedido-horarios { margin-bottom: .55rem; }
++        }
++        @media (max-width: 600px) {
++            .contato .container { padding-inline: 1rem; }
++            .contato-form { padding: 1.25rem; }
++        }
++
+         .info-item {
+             display: flex;
+             align-items: center;
+@@ -616,4 +651,4 @@
+                 font-size: 2rem;
+             }
+ 
+-        }
+\ No newline at end of file
++        }
