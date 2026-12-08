@@ -1,15 +1,61 @@
 import React from "react";
-import { Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
+import { isRunningInExpoGo } from "expo";
+import Constants from "expo-constants";
 import { Botao, s } from "./ui";
 import { civil, dataBR } from "./tempo";
 
 export default function Pendentes({ pedidos, ocupado, recarregar, decidir, retorno }) {
+    const [resultadoPush, setResultadoPush] = React.useState("");
+  const [buscandoToken, setBuscandoToken] = React.useState(false);
+
+  async function testarPush() {
+    setBuscandoToken(true);
+    try {
+      // Carrega as notificações quando você toca no botão.
+      const avisos = require("expo-notifications");
+
+      // O canal agrupa os avisos de pedidos nas configurações do Android.
+      await avisos.setNotificationChannelAsync("pedidos", {
+        name: "Pedidos da Lory’s",
+        importance: avisos.AndroidImportance.HIGH,
+      });
+
+      const permissao = await avisos.requestPermissionsAsync();
+      if (!permissao.granted) {
+        setResultadoPush("Ative as notificações da Lory’s nos ajustes do Android.");
+        return;
+      }
+
+      // Usa o projeto que você vinculou com o EAS.
+      const projectId = Constants.expoConfig?.extra?.eas?.projectId
+        ?? Constants.easConfig?.projectId;
+      if (!projectId) throw new Error("O app não encontrou o ID do projeto Expo.");
+
+      const token = await avisos.getExpoPushTokenAsync({ projectId });
+      setResultadoPush(token.data);
+    } catch (erro) {
+      setResultadoPush("Falha ao obter o token: " + erro.message);
+    } finally {
+      setBuscandoToken(false);
+    }
+  }
   return (
     <>
       <View style={s.between}>
         <Text accessibilityRole="header" style={s.title}>Pendentes</Text>
         <Botao text="Recarregar" disabled={ocupado} onPress={recarregar} />
       </View>
+            {__DEV__ && Platform.OS === "android" && !isRunningInExpoGo() && (
+        <View style={s.card}>
+          <Botao
+            text={buscandoToken ? "Buscando token…" : "Testar notificações"}
+            disabled={buscandoToken}
+            onPress={testarPush}
+          />
+          {!!resultadoPush && <Text selectable>{resultadoPush}</Text>}
+        </View>
+      )}
       {!!retorno && <Text accessibilityLiveRegion="polite" style={s.text}>{retorno}</Text>}
       {pedidos?.length === 0 && <Text style={s.muted}>Nenhum pedido pendente.</Text>}
       {pedidos?.map((pedido) => {
