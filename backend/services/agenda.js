@@ -65,7 +65,7 @@ async function conferir(item, periodo, ignorar, t) {
     "ESTOQUE_INSUFICIENTE",
   );
 }
-function salvar(chave, p) {
+function salvar(chave, p, origem = "manual") {
   return escrita(async (t) => {
     const antigo = chave ? await obter(chave, t) : null;
     if (antigo) conferirVersao(antigo, p.versao);
@@ -78,15 +78,19 @@ function salvar(chave, p) {
         "Informe a chave de criação.",
       );
       const [ja] = await linhas(
-        "SELECT id FROM agendamento WHERE chave_criacao=$1",
+        "SELECT id,origem FROM agendamento WHERE chave_criacao=$1",
         [p.chave_criacao],
         t,
       );
-      if (ja) return obter(ja.id, t);
+      if (ja) {
+        exigir(ja.origem === origem, "Use uma nova chave de criação.", 409);
+        return obter(ja.id, t);
+      }
     }
     const inicio = instante(p.inicio),
       fim = instante(p.fim);
     exigir(fim > inicio, "O fim deve ser depois do início.");
+    if (origem === "site") exigir(inicio > new Date(), "Escolha um horário futuro.");
     const nome = texto(p.cliente_nome, "o nome", 150, true);
     const fone = texto(p.cliente_telefone, "o telefone", 30, true).replace(
       /[^\d]/g,
@@ -175,8 +179,8 @@ function salvar(chave, p) {
       const [novo] = await linhas(
         `INSERT INTO agendamento(cliente_nome,cliente_telefone,cliente_cpf,endereco,
         inicio,fim,status,monitores,observacoes,valor_total_centavos,sinal_centavos,pago,forma_pagamento,
-        origem,chave_criacao) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'manual',$14) RETURNING id`,
-        [...dados, p.chave_criacao],
+        origem,chave_criacao) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+        [...dados, origem, p.chave_criacao],
         t,
       );
       agendamentoId = novo.id;

@@ -300,6 +300,76 @@ test("API de gestão com PostgreSQL", async (t) => {
       assert.equal((await req("POST", agenda, festa(livre.id))).status, 409);
     },
   );
+  await t.test("pedidos do site entram na agenda e disputam estoque só na confirmação", async () => {
+    const chave = require("node:crypto").randomBytes(32).toString("hex");
+    const origem = "https://lorysbrinquedos.com.br";
+    const rota = base + "/pedidos";
+    const enviar = (p, segredo = chave, site = origem) => fetch(rota, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": segredo, Origin: site },
+      body: JSON.stringify(p),
+    });
+    const p = {
+      ...festa(v.id, "2190-06-15T14:00:00-03:00", "2190-06-15T16:00:00-03:00"),
+      status: "confirmado", origem: "manual", pago: true, valor_total_centavos: 9000,
+      itens: [{ variacao_id: v.id, quantidade: 1, preco_unitario_centavos: 5000 }],
+    };
+    delete process.env.PEDIDOS_API_KEY;
+    assert.equal((await enviar(p)).status, 503);
+    process.env.PEDIDOS_API_KEY = chave;
+    assert.equal((await enviar(p, "")).status, 401);
+    assert.equal((await enviar(p, chave, "https://invalido.example")).status, 403);
+    const preflight = await fetch(rota, { method: "OPTIONS", headers: { Origin: origem } });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), origem);
+    const spam = await enviar({ ...p, website: "preenchido" });
+    assert.equal(spam.status, 202);
+    const invalido = await enviar({ ...p, itens: [{ variacao_id: v.id, quantidade: 0 }] });
+    assert.equal(invalido.status, 400);
+    assert.equal((await enviar({ ...p, inicio: "2020-01-01T10:00Z" })).status, 400);
+    const doDia = async () => (await ok("GET", agenda + "?mes=2190-06"))
+      .filter((a) => a.inicio.startsWith("2190-06-15"));
+    assert.equal((await doDia()).length, 0);
+
+    // Reenvio concorrente da mesma chave de criação após uma falha de rede.
+    const repetidos = await Promise.all([enviar(p), enviar(p)]);
+    for (const r of repetidos) {
+      assert.equal(r.status, 202);
+      assert.deepEqual(await r.json(), { mensagem: "Pedido recebido para análise." });
+    }
+    const [primeiro] = await doDia();
+    assert.equal((await doDia()).length, 1);
+    assert.equal(primeiro.origem, "site");
+    assert.equal(primeiro.status, "pendente");
+    assert.equal(primeiro.pago, false);
+    assert.equal(primeiro.valor_total_centavos, null);
+    assert.equal(primeiro.itens[0].preco_unitario_centavos, null);
+
+    assert.equal((await enviar({ ...p, chave_criacao: randomUUID() })).status, 202);
+    const pendentes = await doDia();
+    assert.equal(pendentes.length, 2);
+    const resultados = await Promise.all(pendentes.map((a) =>
+      req("PATCH", agenda + "/" + a.id + "/status", { status: "confirmado", versao: a.versao })
+    ));
+    assert.deepEqual(resultados.map((r) => r.status).sort(), [200, 409]);
+    const lotado = await enviar({ ...p, chave_criacao: randomUUID() });
+    assert.equal(lotado.status, 409);
+    assert.deepEqual(await lotado.json(), { erro: "Um dos itens está indisponível nesse horário." });
+    const restante = (await doDia()).find((a) => a.status === "pendente");
+    const recusado = await ok("PATCH", agenda + "/" + restante.id + "/status", {
+      status: "cancelado", versao: restante.versao,
+    });
+    assert.equal(recusado.status, "cancelado");
+
+    // Com o limite atingido, a rota rejeita novos envios até a janela expirar.
+    let resposta;
+    for (let i = 0; i <= 60; i++) {
+      resposta = await enviar({ website: "robô" });
+      if (resposta.status === 429) break;
+    }
+    assert.equal(resposta.status, 429);
+    assert.equal((await doDia()).length, 2);
+  });
   await t.test("mudança da versão de login invalida o token", async () => {
     await linhas("UPDATE usuario SET versao_login=versao_login+1 RETURNING id");
     assert.equal((await req("GET", estoque)).status, 401);

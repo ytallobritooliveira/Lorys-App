@@ -32,6 +32,7 @@ app.post(
   }),
   login,
 );
+app.use("/pedidos", require("./routes/pedidos"));
 app.use("/api", autenticar, rotas);
 app.use((req, res) => res.status(404).json({ erro: "Rota não encontrada." }));
 app.use((err, req, res, next) => {

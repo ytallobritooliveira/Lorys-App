@@ -1,0 +1,307 @@
+diff --git a/backend/index.js b/backend/index.js
+index 9fc5e8a..33ecfe2 100644
+--- a/backend/index.js
++++ b/backend/index.js
+@@ -32,6 +32,7 @@ app.post(
+   }),
+   login,
+ );
++app.use("/pedidos", require("./routes/pedidos"));
+ app.use("/api", autenticar, rotas);
+ app.use((req, res) => res.status(404).json({ erro: "Rota não encontrada." }));
+ app.use((err, req, res, next) => {
+diff --git a/backend/routes/pedidos.js b/backend/routes/pedidos.js
+new file mode 100644
+index 0000000..2709c5a
+--- /dev/null
++++ b/backend/routes/pedidos.js
+@@ -0,0 +1,83 @@
++const express = require("express");
++const { timingSafeEqual } = require("node:crypto");
++const { rateLimit } = require("express-rate-limit");
++const agenda = require("../services/agenda");
++const { exigir } = require("../services/dados");
++
++const router = express.Router();
++const origens = new Set(["https://lorysbrinquedos.com.br", "https://www.lorysbrinquedos.com.br"]);
++const recebido = { mensagem: "Pedido recebido para análise." };
++
++router.use((req, res, next) => {
++  const origem = req.get("Origin");
++  res.vary("Origin");
++  if (origem) {
++    if (!origens.has(origem)) return res.status(403).json({ erro: "Origem inválida." });
++    res.set("Access-Control-Allow-Origin", origem);
++  }
++  next();
++});
++router.options("/", (req, res) => {
++  res.set("Access-Control-Allow-Methods", "POST");
++  res.set("Access-Control-Allow-Headers", "Content-Type, X-API-Key");
++  res.sendStatus(204);
++});
++
++// A função do site guardará a chave no servidor. O navegador envia só os dados da festa.
++function autenticarSite(req, res, next) {
++  const chave = process.env.PEDIDOS_API_KEY || "";
++  if (!/^[0-9a-f]{64}$/i.test(chave)) {
++    return res.status(503).json({ erro: "Recebimento de pedidos indisponível." });
++  }
++  const enviada = Buffer.from(req.get("X-API-Key") || "");
++  const esperada = Buffer.from(chave);
++  if (enviada.length !== esperada.length || !timingSafeEqual(enviada, esperada)) {
++    return res.status(401).json({ erro: "Credencial de pedidos inválida." });
++  }
++  next();
++}
++
++const limitar = rateLimit({
++  windowMs: 15 * 60 * 1000,
++  limit: 60,
++  keyGenerator: () => "pedidos-do-site",
++  standardHeaders: "draft-8",
++  legacyHeaders: false,
++  message: { erro: "Muitos pedidos. Tente novamente mais tarde." },
++});
++
++router.post("/", autenticarSite, limitar, async (req, res) => {
++  const p = req.body;
++  // O formulário deixa este campo escondido e vazio. Um robô que o preencher
++  // recebe o mesmo aviso genérico, mas nenhuma festa entra na agenda.
++  if (p.website) return res.status(202).json(recebido);
++  exigir(Array.isArray(p.itens) && p.itens.length > 0 && p.itens.length <= 200, "Escolha os itens da festa.");
++  const itens = p.itens.map((item) => {
++    exigir(item && typeof item === "object" && !Array.isArray(item), "Item inválido.");
++    exigir(["string", "number"].includes(typeof item.variacao_id), "Variação inválida.");
++    return { variacao_id: item.variacao_id, quantidade: item.quantidade };
++  });
++  try {
++    // A lista explícita impede que o formulário escolha preço, pagamento ou situação.
++    await agenda.salvar(null, {
++      chave_criacao: p.chave_criacao,
++      cliente_nome: p.cliente_nome,
++      cliente_telefone: p.cliente_telefone,
++      endereco: p.endereco,
++      inicio: p.inicio,
++      fim: p.fim,
++      observacoes: p.observacoes,
++      status: "pendente",
++      itens,
++    }, "site");
++  } catch (erro) {
++    // O cliente pode escolher outro horário sem conhecer os números do estoque.
++    if (erro.code === "ESTOQUE_INSUFICIENTE") {
++      return res.status(409).json({ erro: "Um dos itens está indisponível nesse horário." });
++    }
++    throw erro;
++  }
++  res.status(202).json(recebido);
++});
++
++module.exports = router;
+diff --git a/backend/services/agenda.js b/backend/services/agenda.js
+index 92b7907..2ef7237 100644
+--- a/backend/services/agenda.js
++++ b/backend/services/agenda.js
+@@ -65,7 +65,7 @@ async function conferir(item, periodo, ignorar, t) {
+     "ESTOQUE_INSUFICIENTE",
+   );
+ }
+-function salvar(chave, p) {
++function salvar(chave, p, origem = "manual") {
+   return escrita(async (t) => {
+     const antigo = chave ? await obter(chave, t) : null;
+     if (antigo) conferirVersao(antigo, p.versao);
+@@ -78,15 +78,19 @@ function salvar(chave, p) {
+         "Informe a chave de criação.",
+       );
+       const [ja] = await linhas(
+-        "SELECT id FROM agendamento WHERE chave_criacao=$1",
++        "SELECT id,origem FROM agendamento WHERE chave_criacao=$1",
+         [p.chave_criacao],
+         t,
+       );
+-      if (ja) return obter(ja.id, t);
++      if (ja) {
++        exigir(ja.origem === origem, "Use uma nova chave de criação.", 409);
++        return obter(ja.id, t);
++      }
+     }
+     const inicio = instante(p.inicio),
+       fim = instante(p.fim);
+     exigir(fim > inicio, "O fim deve ser depois do início.");
++    if (origem === "site") exigir(inicio > new Date(), "Escolha um horário futuro.");
+     const nome = texto(p.cliente_nome, "o nome", 150, true);
+     const fone = texto(p.cliente_telefone, "o telefone", 30, true).replace(
+       /[^\d]/g,
+@@ -175,8 +179,8 @@ function salvar(chave, p) {
+       const [novo] = await linhas(
+         `INSERT INTO agendamento(cliente_nome,cliente_telefone,cliente_cpf,endereco,
+         inicio,fim,status,monitores,observacoes,valor_total_centavos,sinal_centavos,pago,forma_pagamento,
+-        origem,chave_criacao) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'manual',$14) RETURNING id`,
+-        [...dados, p.chave_criacao],
++        origem,chave_criacao) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
++        [...dados, origem, p.chave_criacao],
+         t,
+       );
+       agendamentoId = novo.id;
+diff --git a/backend/testar-pedido-site.js b/backend/testar-pedido-site.js
+new file mode 100644
+index 0000000..77ca6c1
+--- /dev/null
++++ b/backend/testar-pedido-site.js
+@@ -0,0 +1,73 @@
++// Rode a partir da raiz: node .\backend\testar-pedido-site.js
++// Só gravamos o pedido depois que você digita ENVIAR no terminal.
++const path = require("node:path");
++const { randomBytes, randomUUID } = require("node:crypto");
++const { createInterface } = require("node:readline/promises");
++require("dotenv").config({ path: path.join(__dirname, ".env") });
++
++// Esta cópia da API escuta só neste PC. A chave de teste existe só neste processo.
++process.env.PEDIDOS_API_KEY = randomBytes(32).toString("hex");
++const app = require("./index");
++const banco = require("./config/banco");
++const estoque = require("./services/estoque");
++const { consultarDisponibilidade } = require("./repositories/estoqueRepository");
++
++async function simular() {
++  const dia = new Intl.DateTimeFormat("en-CA", {
++    timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
++  }).format(new Date(Date.now() + 24 * 60 * 60 * 1000));
++  const inicio = new Date(dia + "T14:00:00-03:00");
++  const fim = new Date(dia + "T16:00:00-03:00");
++  const variacoes = await estoque.listar();
++  let escolha;
++  for (const v of variacoes) {
++    if (!v.ativa || v.qtd_total <= v.qtd_manutencao) continue;
++    const saldo = await consultarDisponibilidade(v.id, { inicio, fim });
++    if (saldo.disponiveis > 0) {
++      escolha = v;
++      break;
++    }
++  }
++  if (!escolha) throw new Error("Nenhum item disponível amanhã das 14h às 16h.");
++  const dataBR = dia.split("-").reverse().join("/");
++  console.log(`A agenda receberá "Teste do site" em ${dataBR}, das 14h às 16h.`);
++  console.log(`Item: 1 × ${escolha.nome} · ${escolha.descricao}. Situação: pendente.`);
++  const terminal = createInterface({ input: process.stdin, output: process.stdout });
++  let resposta;
++  try {
++    resposta = await terminal.question("Para criar essa festa de teste, digite ENVIAR: ");
++  } finally {
++    terminal.close();
++  }
++  if (resposta.trim().toUpperCase() !== "ENVIAR") {
++    console.log("Teste cancelado.");
++    return;
++  }
++  // Usa o mesmo banco configurado no backend e passa pela rota HTTP do site.
++  const servidor = app.listen(0, "127.0.0.1");
++  try {
++    await require("node:events").once(servidor, "listening");
++    const r = await fetch("http://127.0.0.1:" + servidor.address().port + "/pedidos", {
++      method: "POST",
++      headers: { "Content-Type": "application/json", "X-API-Key": process.env.PEDIDOS_API_KEY },
++      body: JSON.stringify({
++        chave_criacao: randomUUID(),
++        cliente_nome: "Teste do site",
++        cliente_telefone: "11900000000",
++        endereco: "Endereço fictício de teste",
++        inicio, fim,
++        itens: [{ variacao_id: escolha.id, quantidade: 1 }],
++      }),
++    });
++    const resultado = await r.json();
++    if (!r.ok) throw new Error(resultado.erro || "Falha ao enviar o pedido.");
++    console.log(`Pedido recebido. Toque em Recarregar no app e selecione ${dataBR}.`);
++  } finally {
++    await new Promise((resolve) => servidor.close(resolve));
++  }
++}
++
++simular().catch((erro) => {
++  console.error("Teste interrompido:", erro.message);
++  process.exitCode = 1;
++}).finally(() => banco.close());
+diff --git a/backend/tests/api.test.js b/backend/tests/api.test.js
+index f927c20..3a5e7fc 100644
+--- a/backend/tests/api.test.js
++++ b/backend/tests/api.test.js
+@@ -300,6 +300,76 @@ test("API de gestão com PostgreSQL", async (t) => {
+       assert.equal((await req("POST", agenda, festa(livre.id))).status, 409);
+     },
+   );
++  await t.test("pedidos do site entram na agenda e disputam estoque só na confirmação", async () => {
++    const chave = require("node:crypto").randomBytes(32).toString("hex");
++    const origem = "https://lorysbrinquedos.com.br";
++    const rota = base + "/pedidos";
++    const enviar = (p, segredo = chave, site = origem) => fetch(rota, {
++      method: "POST",
++      headers: { "Content-Type": "application/json", "X-API-Key": segredo, Origin: site },
++      body: JSON.stringify(p),
++    });
++    const p = {
++      ...festa(v.id, "2190-06-15T14:00:00-03:00", "2190-06-15T16:00:00-03:00"),
++      status: "confirmado", origem: "manual", pago: true, valor_total_centavos: 9000,
++      itens: [{ variacao_id: v.id, quantidade: 1, preco_unitario_centavos: 5000 }],
++    };
++    delete process.env.PEDIDOS_API_KEY;
++    assert.equal((await enviar(p)).status, 503);
++    process.env.PEDIDOS_API_KEY = chave;
++    assert.equal((await enviar(p, "")).status, 401);
++    assert.equal((await enviar(p, chave, "https://invalido.example")).status, 403);
++    const preflight = await fetch(rota, { method: "OPTIONS", headers: { Origin: origem } });
++    assert.equal(preflight.status, 204);
++    assert.equal(preflight.headers.get("access-control-allow-origin"), origem);
++    const spam = await enviar({ ...p, website: "preenchido" });
++    assert.equal(spam.status, 202);
++    const invalido = await enviar({ ...p, itens: [{ variacao_id: v.id, quantidade: 0 }] });
++    assert.equal(invalido.status, 400);
++    assert.equal((await enviar({ ...p, inicio: "2020-01-01T10:00Z" })).status, 400);
++    const doDia = async () => (await ok("GET", agenda + "?mes=2190-06"))
++      .filter((a) => a.inicio.startsWith("2190-06-15"));
++    assert.equal((await doDia()).length, 0);
++
++    // Reenvio concorrente da mesma chave de criação após uma falha de rede.
++    const repetidos = await Promise.all([enviar(p), enviar(p)]);
++    for (const r of repetidos) {
++      assert.equal(r.status, 202);
++      assert.deepEqual(await r.json(), { mensagem: "Pedido recebido para análise." });
++    }
++    const [primeiro] = await doDia();
++    assert.equal((await doDia()).length, 1);
++    assert.equal(primeiro.origem, "site");
++    assert.equal(primeiro.status, "pendente");
++    assert.equal(primeiro.pago, false);
++    assert.equal(primeiro.valor_total_centavos, null);
++    assert.equal(primeiro.itens[0].preco_unitario_centavos, null);
++
++    assert.equal((await enviar({ ...p, chave_criacao: randomUUID() })).status, 202);
++    const pendentes = await doDia();
++    assert.equal(pendentes.length, 2);
++    const resultados = await Promise.all(pendentes.map((a) =>
++      req("PATCH", agenda + "/" + a.id + "/status", { status: "confirmado", versao: a.versao })
++    ));
++    assert.deepEqual(resultados.map((r) => r.status).sort(), [200, 409]);
++    const lotado = await enviar({ ...p, chave_criacao: randomUUID() });
++    assert.equal(lotado.status, 409);
++    assert.deepEqual(await lotado.json(), { erro: "Um dos itens está indisponível nesse horário." });
++    const restante = (await doDia()).find((a) => a.status === "pendente");
++    const recusado = await ok("PATCH", agenda + "/" + restante.id + "/status", {
++      status: "cancelado", versao: restante.versao,
++    });
++    assert.equal(recusado.status, "cancelado");
++
++    // Com o limite atingido, a rota rejeita novos envios até a janela expirar.
++    let resposta;
++    for (let i = 0; i <= 60; i++) {
++      resposta = await enviar({ website: "robô" });
++      if (resposta.status === 429) break;
++    }
++    assert.equal(resposta.status, 429);
++    assert.equal((await doDia()).length, 2);
++  });
+   await t.test("mudança da versão de login invalida o token", async () => {
+     await linhas("UPDATE usuario SET versao_login=versao_login+1 RETURNING id");
+     assert.equal((await req("GET", estoque)).status, 401);
