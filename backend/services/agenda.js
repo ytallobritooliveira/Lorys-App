@@ -35,6 +35,11 @@ function listar(mes) {
     [mes + "-01"],
   );
 }
+function listarPendentes() {
+  // A dona decide tanto os pedidos do site quanto as festas que deixou pendentes no app.
+  // Aqui não filtramos pelo mês do calendário.
+  return linhas(consulta + " WHERE a.status='pendente' ORDER BY a.inicio, a.id");
+}
 function instante(s) {
   exigir(
     typeof s === "string" &&
@@ -225,4 +230,4 @@ function excluir(chave, versao) {
     await linhas("DELETE FROM agendamento WHERE id=$1 RETURNING id", [a.id], t);
   });
 }
-module.exports = { listar, obter, salvar, situacao, excluir };
+module.exports = { listar, listarPendentes, obter, salvar, situacao, excluir };

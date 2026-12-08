@@ -14,6 +14,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Agenda, Detalhe } from "./src/Agenda";
 import FormFesta from "./src/FormFesta";
 import FormEstoque from "./src/FormEstoque";
+import Pendentes from "./src/Pendentes";
 import { Botao, Campo, Aviso, cor, s } from "./src/ui";
 import { hoje, civil } from "./src/tempo";
 import { requisitar } from "./src/api";
@@ -84,6 +85,8 @@ function Gestao() {
     [festas, setFestas] = useState([]),
     [erro, setErro] = useState(""),
     [busy, setBusy] = useState(false);
+  const [pendentes, setPendentes] = useState(null);
+  const [retornoPedido, setRetornoPedido] = useState("");
   const [busca, setBusca] = useState(""),
     [carga, setCarga] = useState(false),
     [ciclo, setCiclo] = useState(0);
@@ -91,8 +94,10 @@ function Gestao() {
     bloqueio = useRef(false),
     geracao = useRef(0);
   const mes = dia.slice(0, 7);
+  const emPendentes = rota.nome === "pendentes";
   function ir(nome, registro) {
     setErro("");
+    setRetornoPedido("");
     setRota({ nome, registro });
   }
   function atualizar() {
@@ -104,6 +109,8 @@ function Gestao() {
     setRota({ nome: "agenda" });
     setEstoque([]);
     setFestas([]);
+    setPendentes(null);
+    setRetornoPedido("");
     setErro("");
     setBusca("");
     await sessao.apagar();
@@ -130,13 +137,19 @@ function Gestao() {
     const seq = ++geracao.current;
     setCarga(true);
     setErro("");
-    Promise.all([api("/api/estoque"), api("/api/agendamentos?mes=" + mes)])
-      .then(([e, f]) => {
-        if (seq === geracao.current) {
-          setEstoque(e);
-          setFestas(f);
-        }
-      })
+    async function carregar() {
+      if (emPendentes) {
+        const pedidos = await api("/api/pendentes");
+        if (seq === geracao.current) setPendentes(pedidos);
+        return;
+      }
+      const [e, f] = await Promise.all([api("/api/estoque"), api("/api/agendamentos?mes=" + mes)]);
+      if (seq === geracao.current) {
+        setEstoque(e);
+        setFestas(f);
+      }
+    }
+    carregar()
       .catch((e) => {
         if (seq === geracao.current) setErro(e.message);
       })
@@ -146,7 +159,7 @@ function Gestao() {
     return () => {
       geracao.current++;
     };
-  }, [token, mes, ciclo, api]);
+  }, [token, mes, ciclo, api, emPendentes]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") atualizar();
@@ -188,20 +201,28 @@ function Gestao() {
     ir("estoque");
     atualizar();
   }
-  async function acao(status) {
+  async function acao(status, a = rota.registro) {
     if (bloqueio.current) return;
     bloqueio.current = true;
     setBusy(true);
     setErro("");
+    setRetornoPedido("");
     try {
-      const a = rota.registro,
-        path = "/api/agendamentos/" + a.id;
+      const path = "/api/agendamentos/" + a.id;
       if (status) {
         const nova = await api(path + "/status", {
           method: "PATCH",
           data: { status, versao: a.versao },
         });
-        ir("detalhe", nova);
+        if (emPendentes) {
+          // Só retiramos a festa depois que o servidor confirmou a decisão.
+          geracao.current++;
+          setPendentes((atuais) => atuais?.filter((p) => p.id !== a.id) ?? null);
+          const decisao = nova.status === "confirmado" ? "aceito" : "recusado";
+          setRetornoPedido("Pedido de " + a.cliente_nome + " " + decisao + ".");
+        } else {
+          ir("detalhe", nova);
+        }
       } else {
         await api(path, { method: "DELETE", data: { versao: a.versao } });
         ir("agenda");
@@ -265,7 +286,7 @@ function Gestao() {
         contentContainerStyle={s.body}
       >
         <Aviso text={erro} />
-        {!!erro && !edita && (
+        {!!erro && !edita && !emPendentes && (
           <Botao
             text="Recarregar"
             onPress={() => {
@@ -276,7 +297,7 @@ function Gestao() {
         )}
         {carga && !edita && (
           <Text style={s.muted} accessibilityLiveRegion="polite">
-            Atualizando agenda e estoque…
+            {emPendentes ? "Carregando pedidos pendentes…" : "Atualizando agenda e estoque…"}
           </Text>
         )}
         {rota.nome === "agenda" && (
@@ -287,6 +308,10 @@ function Gestao() {
             nova={() => ir("formFesta")}
             abrir={abrir}
           />
+        )}
+        {emPendentes && (
+          <Pendentes pedidos={pendentes} ocupado={busy || carga} recarregar={atualizar}
+            decidir={acao} retorno={retornoPedido} />
         )}
         {rota.nome === "estoque" && (
           <>
@@ -374,10 +399,20 @@ function Gestao() {
         <View style={s.nav}>
           <Botao
             text="Agenda"
-            primary={rota.nome !== "estoque"}
+            primary={rota.nome !== "estoque" && !emPendentes}
             style={{ flex: 1 }}
             onPress={() => {
               ir("agenda");
+              atualizar();
+            }}
+          />
+          <Botao
+            text="Pendentes"
+            primary={emPendentes}
+            style={{ flex: 1 }}
+            onPress={() => {
+              setPendentes(null);
+              ir("pendentes");
               atualizar();
             }}
           />

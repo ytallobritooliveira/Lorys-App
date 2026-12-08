@@ -113,6 +113,25 @@ test("API de gestão com PostgreSQL", async (t) => {
     );
     assert.equal((await ok("GET", estoque)).length, 2);
   });
+  await t.test("lista privada de pendentes atravessa meses e acompanha as decisões", async () => {
+    const rota = "/api/pendentes";
+    assert.equal((await req("GET", rota, undefined, null)).status, 401);
+    assert.deepEqual(await ok("GET", rota), []);
+    const maio = await ok("POST", agenda, {
+      ...festa(v.id, "2180-05-01T10:00:00-03:00", "2180-05-01T14:00:00-03:00"),
+      status: "pendente",
+    });
+    const abril = await ok("POST", agenda, {
+      ...festa(v.id, "2180-04-29T10:00:00-03:00", "2180-04-29T14:00:00-03:00"),
+      status: "pendente",
+    });
+    const lista = () => ok("GET", rota);
+    assert.deepEqual((await lista()).map((p) => p.id), [abril.id, maio.id]);
+    await ok("PATCH", agenda + "/" + abril.id + "/status", { status: "confirmado", versao: abril.versao });
+    assert.deepEqual((await lista()).map((p) => p.id), [maio.id]);
+    await ok("PATCH", agenda + "/" + maio.id + "/status", { status: "cancelado", versao: maio.versao });
+    assert.deepEqual(await lista(), []);
+  });
   await t.test(
     "criar, sugerir monitores, repetir envio e editar sem se bloquear",
     async () => {
@@ -357,6 +376,7 @@ test("API de gestão com PostgreSQL", async (t) => {
     const [primeiro] = await doDia();
     assert.equal((await doDia()).length, 1);
     assert.equal(primeiro.origem, "site");
+    assert.ok((await ok("GET", "/api/pendentes")).some((a) => a.id === primeiro.id && a.origem === "site"));
     assert.equal(primeiro.status, "pendente");
     assert.equal(primeiro.observacoes, "E-mail: contato@example.invalid\nInterfone 2");
     assert.equal(primeiro.pago, false);

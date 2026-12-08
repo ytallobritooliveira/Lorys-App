@@ -14,6 +14,9 @@ router.put("/estoque/:id", async (req, res) =>
 router.get("/agendamentos", async (req, res) =>
   res.json(await agenda.listar(req.query.mes)),
 );
+router.get("/pendentes", async (req, res) =>
+  res.json(await agenda.listarPendentes()),
+);
 router.get("/agendamentos/:id", async (req, res) =>
   res.json(await agenda.obter(req.params.id)),
 );

@@ -1,0 +1,372 @@
+diff --git a/app/App.js b/app/App.js
+index 179dcdc..3d254ae 100644
+--- a/app/App.js
++++ b/app/App.js
+@@ -14,6 +14,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+ import { Agenda, Detalhe } from "./src/Agenda";
+ import FormFesta from "./src/FormFesta";
+ import FormEstoque from "./src/FormEstoque";
++import Pendentes from "./src/Pendentes";
+ import { Botao, Campo, Aviso, cor, s } from "./src/ui";
+ import { hoje, civil } from "./src/tempo";
+ import { requisitar } from "./src/api";
+@@ -84,6 +85,8 @@ function Gestao() {
+     [festas, setFestas] = useState([]),
+     [erro, setErro] = useState(""),
+     [busy, setBusy] = useState(false);
++  const [pendentes, setPendentes] = useState(null);
++  const [retornoPedido, setRetornoPedido] = useState("");
+   const [busca, setBusca] = useState(""),
+     [carga, setCarga] = useState(false),
+     [ciclo, setCiclo] = useState(0);
+@@ -91,8 +94,10 @@ function Gestao() {
+     bloqueio = useRef(false),
+     geracao = useRef(0);
+   const mes = dia.slice(0, 7);
++  const emPendentes = rota.nome === "pendentes";
+   function ir(nome, registro) {
+     setErro("");
++    setRetornoPedido("");
+     setRota({ nome, registro });
+   }
+   function atualizar() {
+@@ -104,6 +109,8 @@ function Gestao() {
+     setRota({ nome: "agenda" });
+     setEstoque([]);
+     setFestas([]);
++    setPendentes(null);
++    setRetornoPedido("");
+     setErro("");
+     setBusca("");
+     await sessao.apagar();
+@@ -130,13 +137,19 @@ function Gestao() {
+     const seq = ++geracao.current;
+     setCarga(true);
+     setErro("");
+-    Promise.all([api("/api/estoque"), api("/api/agendamentos?mes=" + mes)])
+-      .then(([e, f]) => {
+-        if (seq === geracao.current) {
+-          setEstoque(e);
+-          setFestas(f);
+-        }
+-      })
++    async function carregar() {
++      if (emPendentes) {
++        const pedidos = await api("/api/pendentes");
++        if (seq === geracao.current) setPendentes(pedidos);
++        return;
++      }
++      const [e, f] = await Promise.all([api("/api/estoque"), api("/api/agendamentos?mes=" + mes)]);
++      if (seq === geracao.current) {
++        setEstoque(e);
++        setFestas(f);
++      }
++    }
++    carregar()
+       .catch((e) => {
+         if (seq === geracao.current) setErro(e.message);
+       })
+@@ -146,7 +159,7 @@ function Gestao() {
+     return () => {
+       geracao.current++;
+     };
+-  }, [token, mes, ciclo, api]);
++  }, [token, mes, ciclo, api, emPendentes]);
+   useEffect(() => {
+     const sub = AppState.addEventListener("change", (state) => {
+       if (state === "active") atualizar();
+@@ -188,20 +201,28 @@ function Gestao() {
+     ir("estoque");
+     atualizar();
+   }
+-  async function acao(status) {
++  async function acao(status, a = rota.registro) {
+     if (bloqueio.current) return;
+     bloqueio.current = true;
+     setBusy(true);
+     setErro("");
++    setRetornoPedido("");
+     try {
+-      const a = rota.registro,
+-        path = "/api/agendamentos/" + a.id;
++      const path = "/api/agendamentos/" + a.id;
+       if (status) {
+         const nova = await api(path + "/status", {
+           method: "PATCH",
+           data: { status, versao: a.versao },
+         });
+-        ir("detalhe", nova);
++        if (emPendentes) {
++          // Só retiramos a festa depois que o servidor confirmou a decisão.
++          geracao.current++;
++          setPendentes((atuais) => atuais?.filter((p) => p.id !== a.id) ?? null);
++          const decisao = nova.status === "confirmado" ? "aceito" : "recusado";
++          setRetornoPedido("Pedido de " + a.cliente_nome + " " + decisao + ".");
++        } else {
++          ir("detalhe", nova);
++        }
+       } else {
+         await api(path, { method: "DELETE", data: { versao: a.versao } });
+         ir("agenda");
+@@ -265,7 +286,7 @@ function Gestao() {
+         contentContainerStyle={s.body}
+       >
+         <Aviso text={erro} />
+-        {!!erro && !edita && (
++        {!!erro && !edita && !emPendentes && (
+           <Botao
+             text="Recarregar"
+             onPress={() => {
+@@ -276,7 +297,7 @@ function Gestao() {
+         )}
+         {carga && !edita && (
+           <Text style={s.muted} accessibilityLiveRegion="polite">
+-            Atualizando agenda e estoque…
++            {emPendentes ? "Carregando pedidos pendentes…" : "Atualizando agenda e estoque…"}
+           </Text>
+         )}
+         {rota.nome === "agenda" && (
+@@ -288,6 +309,10 @@ function Gestao() {
+             abrir={abrir}
+           />
+         )}
++        {emPendentes && (
++          <Pendentes pedidos={pendentes} ocupado={busy || carga} recarregar={atualizar}
++            decidir={acao} retorno={retornoPedido} />
++        )}
+         {rota.nome === "estoque" && (
+           <>
+             <View style={s.between}>
+@@ -374,13 +399,23 @@ function Gestao() {
+         <View style={s.nav}>
+           <Botao
+             text="Agenda"
+-            primary={rota.nome !== "estoque"}
++            primary={rota.nome !== "estoque" && !emPendentes}
+             style={{ flex: 1 }}
+             onPress={() => {
+               ir("agenda");
+               atualizar();
+             }}
+           />
++          <Botao
++            text="Pendentes"
++            primary={emPendentes}
++            style={{ flex: 1 }}
++            onPress={() => {
++              setPendentes(null);
++              ir("pendentes");
++              atualizar();
++            }}
++          />
+           <Botao
+             text="Estoque"
+             primary={rota.nome === "estoque"}
+diff --git a/app/src/Pendentes.js b/app/src/Pendentes.js
+new file mode 100644
+index 0000000..2e73a67
+--- /dev/null
++++ b/app/src/Pendentes.js
+@@ -0,0 +1,43 @@
++import React from "react";
++import { Text, View } from "react-native";
++import { Botao, s } from "./ui";
++import { civil, dataBR } from "./tempo";
++
++export default function Pendentes({ pedidos, ocupado, recarregar, decidir, retorno }) {
++  return (
++    <>
++      <View style={s.between}>
++        <Text accessibilityRole="header" style={s.title}>Pendentes</Text>
++        <Botao text="Recarregar" disabled={ocupado} onPress={recarregar} />
++      </View>
++      {!!retorno && <Text accessibilityLiveRegion="polite" style={s.text}>{retorno}</Text>}
++      {pedidos?.length === 0 && <Text style={s.muted}>Nenhum pedido pendente.</Text>}
++      {pedidos?.map((pedido) => {
++        const inicio = civil(pedido.inicio);
++        const fim = civil(pedido.fim);
++        const mesmoDia = inicio.slice(0, 10) === fim.slice(0, 10);
++        return (
++          <View key={pedido.id} style={s.card}>
++            <Text style={s.label}>
++              {dataBR(inicio)} às {inicio.slice(11)} até {mesmoDia ? "" : dataBR(fim) + " às "}{fim.slice(11)}
++            </Text>
++            <Text style={s.h2}>{pedido.cliente_nome}</Text>
++            <Text style={s.muted}>{pedido.origem === "site" ? "Pedido pelo site" : "Cadastro manual"}</Text>
++            <Text style={s.text}>{pedido.itens.map((i) =>
++              i.quantidade + " × " + i.nome + " · " + i.descricao
++            ).join("\n")}</Text>
++            <Text style={s.muted}>{pedido.endereco}</Text>
++            <Text style={s.muted}>{pedido.cliente_telefone}</Text>
++            {!!pedido.observacoes && <Text style={s.text}>{pedido.observacoes}</Text>}
++            <View style={s.row}>
++              <Botao text="Aceitar" accessibilityLabel={"Aceitar pedido de " + pedido.cliente_nome}
++                primary disabled={ocupado} onPress={() => decidir("confirmado", pedido)} />
++              <Botao text="Recusar" accessibilityLabel={"Recusar pedido de " + pedido.cliente_nome}
++                disabled={ocupado} onPress={() => decidir("cancelado", pedido)} />
++            </View>
++          </View>
++        );
++      })}
++    </>
++  );
++}
+diff --git a/app/src/ui.js b/app/src/ui.js
+index a0b1887..bd3395a 100644
+--- a/app/src/ui.js
++++ b/app/src/ui.js
+@@ -82,6 +82,7 @@ export const s = StyleSheet.create({
+ });
+ export function Botao({
+   text,
++  accessibilityLabel = text,
+   onPress,
+   primary = false,
+   danger = false,
+@@ -91,7 +92,7 @@ export function Botao({
+   return (
+     <Pressable
+       accessibilityRole="button"
+-      accessibilityLabel={text}
++      accessibilityLabel={accessibilityLabel}
+       disabled={disabled}
+       onPress={onPress}
+       style={({ pressed }) => [
+diff --git a/app/tests/pendentes.test.js b/app/tests/pendentes.test.js
+new file mode 100644
+index 0000000..2abceb7
+--- /dev/null
++++ b/app/tests/pendentes.test.js
+@@ -0,0 +1,58 @@
++import React from "react";
++import { fireEvent, render, screen } from "@testing-library/react-native";
++import App from "../App";
++import { requisitar } from "../src/api";
++
++jest.mock("react-native-safe-area-context", () =>
++  require("react-native-safe-area-context/jest/mock").default
++);
++jest.mock("../src/sessao", () => ({ ler: jest.fn(async () => "sessao-de-teste") }));
++jest.mock("../src/api", () => ({ requisitar: jest.fn() }));
++
++test("dona resolve pedidos de outros meses e vê a mensagem de conflito de estoque", async () => {
++  const primeiro = {
++    id: "12", cliente_nome: "Lia", cliente_telefone: "11900000000", origem: "site",
++    endereco: "Endereço de teste", inicio: "2180-04-30T23:00:00-03:00",
++    fim: "2180-05-01T01:00:00-03:00", versao: 3,
++    itens: [{ nome: "Barraca", descricao: "Pipoca", quantidade: 1 }],
++  };
++  const segundo = { ...primeiro, id: "13", cliente_nome: "Bia", origem: "manual",
++    inicio: "2180-06-10T09:00:00-03:00", fim: "2180-06-10T14:00:00-03:00" };
++  let lista = [primeiro, segundo];
++  let conflito = true;
++  requisitar.mockImplementation(async (rota, opcoes) => {
++    if (rota === "/api/pendentes") return lista;
++    if (rota.endsWith("/status")) {
++      if (conflito) {
++        conflito = false;
++        throw new Error("Barraca · Pipoca: pedido 1, disponível 0.");
++      }
++      const id = rota.split("/")[3];
++      lista = lista.filter((p) => p.id !== id);
++      return { id, status: opcoes.data.status };
++    }
++    if (rota === "/api/estoque" || rota.startsWith("/api/agendamentos?mes=")) return [];
++    throw new Error("Rota inesperada: " + rota);
++  });
++  await render(<App />);
++  await fireEvent.press(await screen.findByLabelText("Pendentes"));
++  expect(await screen.findByText("30/04/2180 às 23:00 até 01/05/2180 às 01:00")).toBeTruthy();
++  expect(screen.getByText("10/06/2180 às 09:00 até 14:00")).toBeTruthy();
++  expect(screen.getByText("Pedido pelo site")).toBeTruthy();
++  expect(screen.getByText("Cadastro manual")).toBeTruthy();
++
++  await fireEvent.press(screen.getByLabelText("Aceitar pedido de Lia"));
++  expect(await screen.findByText("Barraca · Pipoca: pedido 1, disponível 0.")).toBeTruthy();
++  expect(screen.getByText("Lia")).toBeTruthy();
++
++  await fireEvent.press(screen.getByLabelText("Aceitar pedido de Lia"));
++  expect(await screen.findByText("Pedido de Lia aceito.")).toBeTruthy();
++  expect(screen.queryByLabelText("Aceitar pedido de Lia")).toBeNull();
++  expect(requisitar).toHaveBeenCalledWith("/api/agendamentos/12/status", {
++    token: "sessao-de-teste", method: "PATCH", data: { status: "confirmado", versao: 3 },
++  });
++
++  await fireEvent.press(screen.getByLabelText("Recusar pedido de Bia"));
++  expect(await screen.findByText("Pedido de Bia recusado.")).toBeTruthy();
++  expect(await screen.findByText("Nenhum pedido pendente.")).toBeTruthy();
++});
+diff --git a/backend/routes/gestao.js b/backend/routes/gestao.js
+index 2fe59b8..a45d9b8 100644
+--- a/backend/routes/gestao.js
++++ b/backend/routes/gestao.js
+@@ -14,6 +14,9 @@ router.put("/estoque/:id", async (req, res) =>
+ router.get("/agendamentos", async (req, res) =>
+   res.json(await agenda.listar(req.query.mes)),
+ );
++router.get("/pendentes", async (req, res) =>
++  res.json(await agenda.listarPendentes()),
++);
+ router.get("/agendamentos/:id", async (req, res) =>
+   res.json(await agenda.obter(req.params.id)),
+ );
+diff --git a/backend/services/agenda.js b/backend/services/agenda.js
+index 2ef7237..5e82254 100644
+--- a/backend/services/agenda.js
++++ b/backend/services/agenda.js
+@@ -35,6 +35,11 @@ function listar(mes) {
+     [mes + "-01"],
+   );
+ }
++function listarPendentes() {
++  // A dona decide tanto os pedidos do site quanto as festas que deixou pendentes no app.
++  // Aqui não filtramos pelo mês do calendário.
++  return linhas(consulta + " WHERE a.status='pendente' ORDER BY a.inicio, a.id");
++}
+ function instante(s) {
+   exigir(
+     typeof s === "string" &&
+@@ -225,4 +230,4 @@ function excluir(chave, versao) {
+     await linhas("DELETE FROM agendamento WHERE id=$1 RETURNING id", [a.id], t);
+   });
+ }
+-module.exports = { listar, obter, salvar, situacao, excluir };
++module.exports = { listar, listarPendentes, obter, salvar, situacao, excluir };
+diff --git a/backend/tests/api.test.js b/backend/tests/api.test.js
+index 6790347..8e2edd8 100644
+--- a/backend/tests/api.test.js
++++ b/backend/tests/api.test.js
+@@ -113,6 +113,25 @@ test("API de gestão com PostgreSQL", async (t) => {
+     );
+     assert.equal((await ok("GET", estoque)).length, 2);
+   });
++  await t.test("lista privada de pendentes atravessa meses e acompanha as decisões", async () => {
++    const rota = "/api/pendentes";
++    assert.equal((await req("GET", rota, undefined, null)).status, 401);
++    assert.deepEqual(await ok("GET", rota), []);
++    const maio = await ok("POST", agenda, {
++      ...festa(v.id, "2180-05-01T10:00:00-03:00", "2180-05-01T14:00:00-03:00"),
++      status: "pendente",
++    });
++    const abril = await ok("POST", agenda, {
++      ...festa(v.id, "2180-04-29T10:00:00-03:00", "2180-04-29T14:00:00-03:00"),
++      status: "pendente",
++    });
++    const lista = () => ok("GET", rota);
++    assert.deepEqual((await lista()).map((p) => p.id), [abril.id, maio.id]);
++    await ok("PATCH", agenda + "/" + abril.id + "/status", { status: "confirmado", versao: abril.versao });
++    assert.deepEqual((await lista()).map((p) => p.id), [maio.id]);
++    await ok("PATCH", agenda + "/" + maio.id + "/status", { status: "cancelado", versao: maio.versao });
++    assert.deepEqual(await lista(), []);
++  });
+   await t.test(
+     "criar, sugerir monitores, repetir envio e editar sem se bloquear",
+     async () => {
+@@ -357,6 +376,7 @@ test("API de gestão com PostgreSQL", async (t) => {
+     const [primeiro] = await doDia();
+     assert.equal((await doDia()).length, 1);
+     assert.equal(primeiro.origem, "site");
++    assert.ok((await ok("GET", "/api/pendentes")).some((a) => a.id === primeiro.id && a.origem === "site"));
+     assert.equal(primeiro.status, "pendente");
+     assert.equal(primeiro.observacoes, "E-mail: contato@example.invalid\nInterfone 2");
+     assert.equal(primeiro.pago, false);
