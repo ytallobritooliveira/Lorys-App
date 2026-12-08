@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "378632082340",
+    "project_id": "lorys-brinquedos",
+    "storage_bucket": "lorys-brinquedos.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:378632082340:android:97c17beaa4fab1ea9e6731",
+        "android_client_info": {
+          "package_name": "br.com.lorysbrinquedos.agenda"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCYLJxdmzdi3bzMmgVGnOwSXi4InqImNSk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
