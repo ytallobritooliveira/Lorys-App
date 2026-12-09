@@ -319,7 +319,22 @@ test("API de gestão com PostgreSQL", async (t) => {
       assert.equal((await req("POST", agenda, festa(livre.id))).status, 409);
     },
   );
-  await t.test("pedidos do site entram na agenda e disputam estoque só na confirmação", async () => {
+  await t.test("pedidos do site entram na agenda e disputam estoque só na confirmação", async (t) => {
+    const expoPushToken = "ExpoPushToken[teste-do-site]";
+    await ok("PUT", "/api/notificacoes/aparelho", { expoPushToken });
+    const encaminhar = globalThis.fetch;
+    const avisos = [];
+    t.mock.method(globalThis, "fetch", async (url, opcoes) => {
+      if (String(url) !== "https://exp.host/--/api/v2/push/send") return encaminhar(url, opcoes);
+      const [aviso] = JSON.parse(opcoes.body);
+      // Outra conexão só consegue ver o pedido e seus itens depois do commit.
+      const itensGravados = await linhas(
+        "SELECT variacao_id FROM item_agendamento WHERE agendamento_id=$1", [aviso.data.pedidoId],
+      );
+      avisos.push({ aviso, itensGravados });
+      if (avisos.length === 2) return new Response(null, { status: 503 });
+      return Response.json({ data: [{ status: "ok", id: "ticket-de-teste" }] });
+    });
     const chave = require("node:crypto").randomBytes(32).toString("hex");
     const origem = "https://lorysbrinquedos.com.br";
     const rota = base + "/pedidos";
@@ -366,6 +381,7 @@ test("API de gestão com PostgreSQL", async (t) => {
     const doDia = async () => (await ok("GET", agenda + "?mes=2190-06"))
       .filter((a) => a.inicio.startsWith("2190-06-15"));
     assert.equal((await doDia()).length, 0);
+    assert.equal(avisos.length, 0);
 
     // Reenvio concorrente da mesma chave de criação após uma falha de rede.
     const repetidos = await Promise.all([ponte("POST", p), ponte("POST", p)]);
@@ -374,6 +390,11 @@ test("API de gestão com PostgreSQL", async (t) => {
       assert.deepEqual(await r.json(), { mensagem: "Pedido recebido para análise." });
     }
     const [primeiro] = await doDia();
+    assert.equal(avisos.length, 1, "Dois envios do mesmo pedido geram um aviso.");
+    assert.equal(avisos[0].itensGravados.length, 1);
+    assert.equal(avisos[0].aviso.data.pedidoId, String(primeiro.id));
+    assert.equal(avisos[0].aviso.to, expoPushToken);
+    assert.equal(avisos[0].aviso.channelId, "pedidos");
     assert.equal((await doDia()).length, 1);
     assert.equal(primeiro.origem, "site");
     assert.ok((await ok("GET", "/api/pendentes")).some((a) => a.id === primeiro.id && a.origem === "site"));
@@ -385,6 +406,7 @@ test("API de gestão com PostgreSQL", async (t) => {
 
     assert.equal((await enviar({ ...p, chave_criacao: randomUUID() })).status, 202);
     const pendentes = await doDia();
+    assert.equal(avisos.length, 2, "O segundo pedido foi salvo apesar do HTTP 503 do Expo.");
     assert.equal(pendentes.length, 2);
     const resultados = await Promise.all(pendentes.map((a) =>
       req("PATCH", agenda + "/" + a.id + "/status", { status: "confirmado", versao: a.versao })
@@ -398,6 +420,7 @@ test("API de gestão com PostgreSQL", async (t) => {
       status: "cancelado", versao: restante.versao,
     });
     assert.equal(recusado.status, "cancelado");
+    assert.equal(avisos.length, 2, "Pedidos bloqueados e decisões da dona não geram aviso de criação.");
 
     for (let i = 0; i < 10; i++) {
       assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.11")).status, 202);

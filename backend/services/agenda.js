@@ -8,6 +8,7 @@ const {
   conferirVersao,
 } = require("./dados");
 const estoque = require("./estoque");
+const { avisarPedidoDoSite } = require("./notificacoes");
 const {
   consultarDisponibilidade,
 } = require("../repositories/estoqueRepository");
@@ -70,8 +71,9 @@ async function conferir(item, periodo, ignorar, t) {
     "ESTOQUE_INSUFICIENTE",
   );
 }
-function salvar(chave, p, origem = "manual") {
-  return escrita(async (t) => {
+async function salvar(chave, p, origem = "manual") {
+  let novoPedidoDoSite = false;
+  const salvo = await escrita(async (t) => {
     const antigo = chave ? await obter(chave, t) : null;
     if (antigo) conferirVersao(antigo, p.versao);
     else {
@@ -189,6 +191,7 @@ function salvar(chave, p, origem = "manual") {
         t,
       );
       agendamentoId = novo.id;
+      novoPedidoDoSite = origem === "site";
     }
     for (const i of itens) {
       await linhas(
@@ -200,6 +203,9 @@ function salvar(chave, p, origem = "manual") {
     }
     return obter(agendamentoId, t);
   });
+  // Aqui o banco já confirmou a gravação. Reenvios da mesma chave não avisam de novo.
+  if (novoPedidoDoSite) await avisarPedidoDoSite(salvo.id);
+  return salvo;
 }
 function situacao(chave, status, versao) {
   return escrita(async (t) => {
