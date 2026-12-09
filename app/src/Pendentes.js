@@ -5,7 +5,7 @@ import Constants from "expo-constants";
 import { Botao, s } from "./ui";
 import { civil, dataBR } from "./tempo";
 
-export default function Pendentes({ pedidos, ocupado, recarregar, decidir, retorno }) {
+export default function Pendentes({api, pedidos, ocupado, recarregar, decidir, retorno }) {
     const [resultadoPush, setResultadoPush] = React.useState("");
   const [buscandoToken, setBuscandoToken] = React.useState(false);
 
@@ -33,9 +33,14 @@ export default function Pendentes({ pedidos, ocupado, recarregar, decidir, retor
       if (!projectId) throw new Error("O app não encontrou o ID do projeto Expo.");
 
       const token = await avisos.getExpoPushTokenAsync({ projectId });
-      setResultadoPush(token.data);
+      // Espera o backend gravar antes de mostrar que deu certo.
+      await api("/api/notificacoes/aparelho", {
+        method: "PUT",
+        data: { expoPushToken: token.data },
+      });
+      setResultadoPush("Avisos ativados neste Android.");
     } catch (erro) {
-      setResultadoPush("Falha ao obter o token: " + erro.message);
+      setResultadoPush("Falha ao ativar avisos: " + erro.message);
     } finally {
       setBuscandoToken(false);
     }
@@ -46,10 +51,10 @@ export default function Pendentes({ pedidos, ocupado, recarregar, decidir, retor
         <Text accessibilityRole="header" style={s.title}>Pendentes</Text>
         <Botao text="Recarregar" disabled={ocupado} onPress={recarregar} />
       </View>
-            {__DEV__ && Platform.OS === "android" && !isRunningInExpoGo() && (
+            {Platform.OS === "android" && !isRunningInExpoGo() && (
         <View style={s.card}>
           <Botao
-            text={buscandoToken ? "Buscando token…" : "Testar notificações"}
+            text={buscandoToken ? "Buscando token…" : "Ativar avisos neste Android"}
             disabled={buscandoToken}
             onPress={testarPush}
           />

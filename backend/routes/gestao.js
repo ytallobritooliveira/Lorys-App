@@ -1,7 +1,7 @@
 const express = require("express");
 const agenda = require("../services/agenda");
 const estoque = require("../services/estoque");
-const { numero } = require("../services/dados");
+const { numero, texto, exigir, linhas } = require("../services/dados");
 const router = express.Router();
 
 router.get("/estoque", async (req, res) => res.json(await estoque.listar()));
@@ -34,4 +34,25 @@ router.delete("/agendamentos/:id", async (req, res) => {
   await agenda.excluir(req.params.id, numero(req.body.versao, "Versão", 1));
   res.sendStatus(204);
 });
+
+// O backend já exige login para todas as rotas deste arquivo.
+router.put("/notificacoes/aparelho", async (req, res) => {
+  const token = texto(req.body.expoPushToken, "o token do aparelho", 512, true);
+
+  // Aceita os dois formatos de token que o Expo usa no app.
+  exigir(
+    /^(Expo|Exponent)PushToken\[[^\s[\]]+\]$/.test(token),
+    "Token de notificação inválido.",
+  );
+
+  // O $1 recebe o token como dado. A conta única da dona tem id 1.
+  const [conta] = await linhas(
+    "UPDATE usuario SET expo_push_token = $1 WHERE id = 1 RETURNING id",
+    [token],
+  );
+
+  exigir(conta, "Entre novamente.", 401, "SESSAO");
+  res.sendStatus(204); // Salvou. O app só precisa da confirmação.
+});
+
 module.exports = router;

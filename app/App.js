@@ -310,7 +310,7 @@ function Gestao() {
           />
         )}
         {emPendentes && (
-          <Pendentes pedidos={pendentes} ocupado={busy || carga} recarregar={atualizar}
+          <Pendentes api={api} pedidos={pendentes} ocupado={busy || carga} recarregar={atualizar}
             decidir={acao} retorno={retornoPedido} />
         )}
         {rota.nome === "estoque" && (
