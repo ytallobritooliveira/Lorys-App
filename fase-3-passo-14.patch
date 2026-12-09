@@ -1,0 +1,158 @@
+diff --git a/backend/services/agenda.js b/backend/services/agenda.js
+index 5e82254..6101cf9 100644
+--- a/backend/services/agenda.js
++++ b/backend/services/agenda.js
+@@ -8,6 +8,7 @@ const {
+   conferirVersao,
+ } = require("./dados");
+ const estoque = require("./estoque");
++const { avisarPedidoDoSite } = require("./notificacoes");
+ const {
+   consultarDisponibilidade,
+ } = require("../repositories/estoqueRepository");
+@@ -70,8 +71,9 @@ async function conferir(item, periodo, ignorar, t) {
+     "ESTOQUE_INSUFICIENTE",
+   );
+ }
+-function salvar(chave, p, origem = "manual") {
+-  return escrita(async (t) => {
++async function salvar(chave, p, origem = "manual") {
++  let novoPedidoDoSite = false;
++  const salvo = await escrita(async (t) => {
+     const antigo = chave ? await obter(chave, t) : null;
+     if (antigo) conferirVersao(antigo, p.versao);
+     else {
+@@ -189,6 +191,7 @@ function salvar(chave, p, origem = "manual") {
+         t,
+       );
+       agendamentoId = novo.id;
++      novoPedidoDoSite = origem === "site";
+     }
+     for (const i of itens) {
+       await linhas(
+@@ -200,6 +203,9 @@ function salvar(chave, p, origem = "manual") {
+     }
+     return obter(agendamentoId, t);
+   });
++  // Aqui o banco já confirmou a gravação. Reenvios da mesma chave não avisam de novo.
++  if (novoPedidoDoSite) await avisarPedidoDoSite(salvo.id);
++  return salvo;
+ }
+ function situacao(chave, status, versao) {
+   return escrita(async (t) => {
+diff --git a/backend/services/notificacoes.js b/backend/services/notificacoes.js
+new file mode 100644
+index 0000000..b07c13a
+--- /dev/null
++++ b/backend/services/notificacoes.js
+@@ -0,0 +1,46 @@
++const { linhas } = require("./dados");
++
++async function avisarPedidoDoSite(pedidoId) {
++  // A falha no aviso não muda a resposta de um pedido já gravado.
++  try {
++    const [dona] = await linhas("SELECT expo_push_token FROM usuario WHERE id = 1");
++    const token = dona?.expo_push_token;
++    if (!token) return;
++
++    const resposta = await fetch("https://exp.host/--/api/v2/push/send", {
++      method: "POST",
++      headers: { "Content-Type": "application/json", Accept: "application/json" },
++      signal: AbortSignal.timeout(5000),
++      // A tela bloqueada mostra só o aviso. Os dados do cliente ficam na agenda.
++      body: JSON.stringify([{
++        to: token,
++        channelId: "pedidos",
++        sound: "default",
++        title: "Novo pedido no site",
++        body: "Abra Pendentes na agenda para aceitar ou recusar.",
++        data: { pedidoId: String(pedidoId) },
++      }]),
++    });
++    if (!resposta.ok) {
++      console.warn("Aviso de pedido: Expo respondeu com HTTP", resposta.status);
++      return;
++    }
++
++    const { data } = await resposta.json();
++    const ticket = data?.[0];
++    if (ticket?.status === "ok") return;
++
++    if (ticket?.details?.error === "DeviceNotRegistered") {
++      // Se a dona já cadastrou outro celular, preserve o novo token.
++      await linhas(
++        "UPDATE usuario SET expo_push_token = NULL WHERE id = 1 AND expo_push_token = $1 RETURNING id",
++        [token],
++      );
++    }
++    console.warn("Aviso de pedido: o Expo não aceitou a notificação.");
++  } catch {
++    console.warn("Falha ao enviar o aviso. O pedido continua disponível em Pendentes.");
++  }
++}
++
++module.exports = { avisarPedidoDoSite };
+diff --git a/backend/tests/api.test.js b/backend/tests/api.test.js
+index 8e2edd8..17b1d19 100644
+--- a/backend/tests/api.test.js
++++ b/backend/tests/api.test.js
+@@ -319,7 +319,22 @@ test("API de gestão com PostgreSQL", async (t) => {
+       assert.equal((await req("POST", agenda, festa(livre.id))).status, 409);
+     },
+   );
+-  await t.test("pedidos do site entram na agenda e disputam estoque só na confirmação", async () => {
++  await t.test("pedidos do site entram na agenda e disputam estoque só na confirmação", async (t) => {
++    const expoPushToken = "ExpoPushToken[teste-do-site]";
++    await ok("PUT", "/api/notificacoes/aparelho", { expoPushToken });
++    const encaminhar = globalThis.fetch;
++    const avisos = [];
++    t.mock.method(globalThis, "fetch", async (url, opcoes) => {
++      if (String(url) !== "https://exp.host/--/api/v2/push/send") return encaminhar(url, opcoes);
++      const [aviso] = JSON.parse(opcoes.body);
++      // Outra conexão só consegue ver o pedido e seus itens depois do commit.
++      const itensGravados = await linhas(
++        "SELECT variacao_id FROM item_agendamento WHERE agendamento_id=$1", [aviso.data.pedidoId],
++      );
++      avisos.push({ aviso, itensGravados });
++      if (avisos.length === 2) return new Response(null, { status: 503 });
++      return Response.json({ data: [{ status: "ok", id: "ticket-de-teste" }] });
++    });
+     const chave = require("node:crypto").randomBytes(32).toString("hex");
+     const origem = "https://lorysbrinquedos.com.br";
+     const rota = base + "/pedidos";
+@@ -366,6 +381,7 @@ test("API de gestão com PostgreSQL", async (t) => {
+     const doDia = async () => (await ok("GET", agenda + "?mes=2190-06"))
+       .filter((a) => a.inicio.startsWith("2190-06-15"));
+     assert.equal((await doDia()).length, 0);
++    assert.equal(avisos.length, 0);
+ 
+     // Reenvio concorrente da mesma chave de criação após uma falha de rede.
+     const repetidos = await Promise.all([ponte("POST", p), ponte("POST", p)]);
+@@ -374,6 +390,11 @@ test("API de gestão com PostgreSQL", async (t) => {
+       assert.deepEqual(await r.json(), { mensagem: "Pedido recebido para análise." });
+     }
+     const [primeiro] = await doDia();
++    assert.equal(avisos.length, 1, "Dois envios do mesmo pedido geram um aviso.");
++    assert.equal(avisos[0].itensGravados.length, 1);
++    assert.equal(avisos[0].aviso.data.pedidoId, String(primeiro.id));
++    assert.equal(avisos[0].aviso.to, expoPushToken);
++    assert.equal(avisos[0].aviso.channelId, "pedidos");
+     assert.equal((await doDia()).length, 1);
+     assert.equal(primeiro.origem, "site");
+     assert.ok((await ok("GET", "/api/pendentes")).some((a) => a.id === primeiro.id && a.origem === "site"));
+@@ -385,6 +406,7 @@ test("API de gestão com PostgreSQL", async (t) => {
+ 
+     assert.equal((await enviar({ ...p, chave_criacao: randomUUID() })).status, 202);
+     const pendentes = await doDia();
++    assert.equal(avisos.length, 2, "O segundo pedido foi salvo apesar do HTTP 503 do Expo.");
+     assert.equal(pendentes.length, 2);
+     const resultados = await Promise.all(pendentes.map((a) =>
+       req("PATCH", agenda + "/" + a.id + "/status", { status: "confirmado", versao: a.versao })
+@@ -398,6 +420,7 @@ test("API de gestão com PostgreSQL", async (t) => {
+       status: "cancelado", versao: restante.versao,
+     });
+     assert.equal(recusado.status, "cancelado");
++    assert.equal(avisos.length, 2, "Pedidos bloqueados e decisões da dona não geram aviso de criação.");
+ 
+     for (let i = 0; i < 10; i++) {
+       assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.11")).status, 202);
