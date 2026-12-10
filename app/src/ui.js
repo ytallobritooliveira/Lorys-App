@@ -6,7 +6,7 @@ export const cor = {
   blue: "#164b98",
   pink: "#a91e60",
   border: "#cfd9e5",
-  paper: "#f5f6f9",
+  paper: "#fffbf7",
   rose: "#fce4ee",
 };
 export const s = StyleSheet.create({
@@ -19,7 +19,7 @@ export const s = StyleSheet.create({
     alignSelf: "center",
   },
   title: {
-    fontSize: 32,
+    fontSize: 34,
     fontWeight: "800",
     color: cor.ink,
     letterSpacing: -1.2,
@@ -32,7 +32,7 @@ export const s = StyleSheet.create({
     backgroundColor: "white",
     borderWidth: 1,
     borderColor: cor.border,
-    borderRadius: 16,
+    borderRadius: 18,
     gap: 10,
   },
   row: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
@@ -71,6 +71,12 @@ export const s = StyleSheet.create({
     color: cor.blue,
     textAlign: "center",
   },
+  itemEstoque: {
+    flexDirection: "row", alignItems: "center", gap: 10, padding: 16,
+    backgroundColor: "white", borderRadius: 16, borderWidth: 1, borderColor: cor.border,
+  },
+  saldo: { minWidth: 82, alignItems: "center", borderRadius: 12, padding: 8, backgroundColor: "#edf4ff" },
+  numeroSaldo: { fontSize: 25, fontWeight: "800", color: cor.blue, fontVariant: ["tabular-nums"] },
   nav: {
     flexDirection: "row",
     backgroundColor: "#fff",
@@ -180,13 +186,13 @@ export function Aviso({ text }) {
     </Text>
   );
 }
+export const coresSituacao = {
+  pendente: { fundo: "#fff1ba", texto: "#755500", marca: "#c28b00" },
+  confirmado: { fundo: "#dbf3e5", texto: "#175935", marca: "#258150" },
+  cancelado: { fundo: "#eff0f3", texto: "#535968", marca: "#818997" },
+};
 export function Situacao({ status }) {
-  const cores = {
-    pendente: ["#fff1d1", "#795219"],
-    confirmado: ["#dff4eb", "#15593e"],
-    cancelado: ["#efe6ea", "#7a3855"],
-  };
-  const [bg, fg] = cores[status];
+  const { fundo: bg, texto: fg } = coresSituacao[status];
   return (
     <Text
       style={{

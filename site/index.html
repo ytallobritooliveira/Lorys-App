@@ -1,564 +1,233 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
-    <link rel="icon"  href="images/Default_Take_away_Lorys_toys_and_leave_only_the_castle_0_ee9d87c1-1eb0-43c3-aed0-eed494b686e8_0.png">
-    <script src="https://kit.fontawesome.com/d88211834d.js" crossorigin="anonymous"></script>
-    <meta charset="UTF-8">
-    <link rel="icon" href="images/logo-files/favicon-32x32.png">
-    <link rel="stylesheet" href="style.css">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lory´s Brinquedos - Locação de Brinquedos</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Catálogo da Lory’s Brinquedos, em Itapecerica da Serra. Consulte modelos, escolha o dia da festa e peça seu orçamento.">
+  <title>Lory’s Brinquedos | Locação para festas</title>
+  <link rel="icon" href="images/logo-files/favicon-32x32.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="script.js"></script>
+  <script defer src="endereco.js"></script>
+  <script defer src="horario.js"></script>
+  <script defer src="pedido.js"></script>
 </head>
 <body>
-    <!-- Header -->
-    <header>
-        <nav>
-            <div class="logo"> <img src="images/castelo.png" class="logo-img" alt=""> Lory´s Brinquedos</div>
-            <button class="menu-toggle" onclick="toggleMenu()">☰</button>
-            <ul class="nav-links" id="navLinks">
-                <li><a href="#inicio">Início</a></li>
-                <li><a href="#quem-somos">Quem Somos</a></li>
-                <li><a href="#por-que">Por Que Escolher</a></li>
-                <li><a href="#servicos">Serviços</a></li>
-                <li><a href="#catalogo">Catálogo</a></li>
-                <li><a href="#contato">Contato</a></li>
-            </ul>
-        </nav>
-    </header>
-
-    <!-- Hero Section -->
-    <section class="hero" id="inicio">
-        <h1>Diversão Garantida para Sua Festa!</h1>
-        <p>Aluguel de brinquedos infláveis, mesas e cadeiras e muito mais para tornar seu evento inesquecível</p>
-        <a href="#contato" class="btn">Faça seu Orçamento</a>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <header class="topo">
+    <nav class="largura" aria-label="Navegação principal">
+      <a href="#inicio" class="marca"><img src="images/lorys.webp" width="62" height="62" alt=""><span>Lory’s <b>Brinquedos</b></span></a>
+      <div class="links"><a href="#catalogo">Catálogo</a><a href="#por-que">Como alugar</a><a href="#atendimento">Contato</a></div>
+      <a class="botao primario" href="#contato">Pedir orçamento</a>
+    </nav>
+  </header>
+  <main id="conteudo">
+    <section id="inicio" class="capa">
+      <div class="largura capa-grade">
+        <div id="quem-somos">
+          <p class="local">Itapecerica da Serra · SP</p>
+          <h1>Brinquedos para<br>a sua <em>festa.</em></h1>
+          <p>Alugue infláveis, jogos, barracas e mesas com a Lory’s. A gente combina os valores, a montagem e a retirada para o seu evento.</p>
+          <div class="acoes"><a href="#catalogo" class="botao primario">Explorar catálogo</a><a href="#contato" class="texto-link">Pedir orçamento <span aria-hidden="true">→</span></a></div>
+        </div>
+        <figure class="foto-capa"><img src="images/futsabao.jpg" alt="Campo inflável de futebol de sabão da Lory’s montado no gramado"><figcaption>Futebol de sabão</figcaption></figure>
+      </div>
     </section>
-
-    <!-- Quem Somos -->
-    <section class="quem-somos" id="quem-somos">
-        <div class="container">
-            <h2 class="section-title">Quem Somos</h2>
-            <p class="section-subtitle">Conheça nossa história e missão</p>
-            <div class="sobre-content">
-                <div class="sobre-text">
-                    <p>Somos uma empresa especializada em locação de brinquedos infláveis, com anos de experiência no mercado de eventos e festas infantis. Nossa missão é proporcionar momentos de alegria e diversão para crianças e famílias.</p>
-                    <br>
-                    <p>Trabalhamos com equipamentos de alta qualidade, sempre higienizados e em perfeito estado de conservação. Nossa equipe está pronta para atender você com profissionalismo e dedicação, garantindo que seu evento seja um sucesso absoluto.</p>
-                    <br>
-                    <p>Acreditamos que cada festa é única e merece toda atenção especial. Por isso, oferecemos soluções personalizadas para cada tipo de evento, seja aniversário, festa escolar, confraternização ou evento corporativo.</p>
-                </div>
-                <div class="sobre-image">
-                    <div class="grid-container">
-                        <div class="grid-item"><img src="images/touro.jpg" alt=""></div>
-                        <div class="grid-item"><img src="images/toboga.jpg" alt=""></div>
-                        <div class="grid-item"><img src="images/stich.jpg" alt=""></div>
-                        <div class="grid-item"><img src="images/centopeia.jpg" alt=""></div>
-                    </div>
-                </div>
-            </div>
-        </div>
+    <section class="largura secao" id="catalogo">
+      <div class="cabecalho-catalogo" id="servicos">
+        <div><h2>Catálogo de locação</h2><p>Compare os modelos e escolha o que cabe no espaço da festa.</p></div>
+        <label class="busca">Buscar no catálogo<input type="search" id="searchInput" placeholder="Nome, tamanho ou brinquedo"></label>
+      </div>
+      <div class="filtros" aria-label="Categorias" role="group">
+        <button type="button" aria-pressed="true">Todos</button><button type="button" aria-pressed="false">Infláveis</button><button type="button" aria-pressed="false">Jogos e brinquedos</button><button type="button" aria-pressed="false">Barracas</button><button type="button" aria-pressed="false">Mais para a festa</button>
+      </div>
+      <p id="resultadoTexto" role="status"></p>
+      <div class="produtos" id="catalogoGrid">
+        <article class="produto" data-grupo="Infláveis">
+          <img src="images/centopeia.jpg" alt="Centopeia gigante" loading="lazy" width="400" height="300">
+          <div><h3>Centopeia gigante</h3><p>Até 10 anos. Acompanha monitor.</p></div>
+        </article>
+        <article class="produto" data-grupo="Infláveis">
+          <img src="images/toboga.jpg" alt="Tobogã premium" loading="lazy" width="400" height="300">
+          <div><h3>Tobogã premium</h3><p>Base de 5 × 3 m e altura de 4,2 m. Acompanha monitor. Locação de 4 horas.</p></div>
+        </article>
+        <article class="produto" data-grupo="Infláveis">
+          <img src="images/futsabao.jpg" alt="Futebol de sabão · 10 × 5 m" loading="lazy" width="400" height="300">
+          <div><h3>Futebol de sabão · 10 × 5 m</h3><p>Inclui sabão e monitor. Indicado até 14 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Infláveis">
+          <img src="images/futsabao8x4.jpg" alt="Futebol de sabão · 8 × 4 m" loading="lazy" width="400" height="300">
+          <div><h3>Futebol de sabão · 8 × 4 m</h3><p>Inclui sabão e monitor. Indicado até 14 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/touro2.jpg" alt="Touro mecânico" loading="lazy" width="400" height="300">
+          <div><h3>Touro mecânico</h3><p>Área de 5 × 5 m. Acompanha monitor. Peso máximo de 100 kg.</p></div>
+        </article>
+        <article class="produto" data-grupo="Infláveis">
+          <img src="images/cotonete.jpg" alt="Guerra de cotonetes" loading="lazy" width="400" height="300">
+          <div><h3>Guerra de cotonetes</h3><p>Brincadeira em dupla com monitor.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/pulapula.jpg" alt="Pula-pula · 4,27 m" loading="lazy" width="400" height="300">
+          <div><h3>Pula-pula · 4,27 m</h3><p>Cama elástica com monitor.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/camaelastica3m.webp" alt="Pula-pula · 3 m" loading="lazy" width="400" height="300">
+          <div><h3>Pula-pula · 3 m</h3><p>Cama elástica com monitor.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/camaelastica2m.jpg" alt="Pula-pula · 2,44 m" loading="lazy" width="400" height="300">
+          <div><h3>Pula-pula · 2,44 m</h3><p>Cama elástica com monitor.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/piscina-bolinha.jpg" alt="Piscina de bolinhas · 1,5 × 1,5 m" loading="lazy" width="400" height="300">
+          <div><h3>Piscina de bolinhas · 1,5 × 1,5 m</h3><p>Modelo compacto. Indicação do catálogo: até 8 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/bolinha2x2.webp" alt="Piscina de bolinhas · 2 × 2 m" loading="lazy" width="400" height="300">
+          <div><h3>Piscina de bolinhas · 2 × 2 m</h3><p>Modelo maior. Indicação do catálogo: até 8 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Infláveis">
+          <img src="images/minitoboga.jpg" alt="Mini tobogã" loading="lazy" width="400" height="300">
+          <div><h3>Mini tobogã</h3><p>Escorregador inflável para crianças de até 8 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Infláveis">
+          <img src="images/castelinho.jpg" alt="Castelinho" loading="lazy" width="400" height="300">
+          <div><h3>Castelinho</h3><p>Castelo inflável para crianças de até 6 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/fliperama.jpg" alt="Fliperama" loading="lazy" width="400" height="300">
+          <div><h3>Fliperama</h3><p>Máquina de jogos com mais de 2.000 opções. Indicado acima de 5 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/canhao.jpg" alt="Canhão de espuma" loading="lazy" width="400" height="300">
+          <div><h3>Canhão de espuma</h3><p>Uma opção para combinar com o futebol de sabão.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/pingpong.jpg" alt="Pingue-pongue" loading="lazy" width="400" height="300">
+          <div><h3>Pingue-pongue</h3><p>Mesa de tênis de mesa. Indicado acima de 7 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/airgame.jpg" alt="Air-game" loading="lazy" width="400" height="300">
+          <div><h3>Air-game</h3><p>Jogo de disco de mesa. Indicado acima de 5 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Infláveis">
+          <img src="images/maluca.jpg" alt="Corrida maluca" loading="lazy" width="400" height="300">
+          <div><h3>Corrida maluca</h3><p>Circuito inflável com obstáculos. Indicado acima de 4 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/pebolim.jpg" alt="Pebolim" loading="lazy" width="400" height="300">
+          <div><h3>Pebolim</h3><p>Futebol de mesa com jogadores nas barras.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/tombolegal.jpg" alt="Tombo Legal" loading="lazy" width="400" height="300">
+          <div><h3>Tombo Legal</h3><p>Brinquedo com alvo e piscina de bolinhas. Indicado acima de 4 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/basquete.jpg" alt="Basquete eletrônico" loading="lazy" width="400" height="300">
+          <div><h3>Basquete eletrônico</h3><p>Duas cestas e placar eletrônico. Indicado a partir de 7 anos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Barracas">
+          <img src="images/pipoca.jpg" alt="Barraca de pipoca" loading="lazy" width="400" height="300">
+          <div><h3>Barraca de pipoca</h3><p>Pipoca para servir durante a festa.</p></div>
+        </article>
+        <article class="produto" data-grupo="Barracas">
+          <img src="images/doce.avif" alt="Barraca de algodão-doce" loading="lazy" width="400" height="300">
+          <div><h3>Barraca de algodão-doce</h3><p>Algodão-doce para os convidados.</p></div>
+        </article>
+        <article class="produto" data-grupo="Barracas">
+          <img src="images/crepe.jpg" alt="Barraca de crepe" loading="lazy" width="400" height="300">
+          <div><h3>Barraca de crepe</h3><p>Crepes para o evento.</p></div>
+        </article>
+        <article class="produto" data-grupo="Barracas">
+          <img src="images/batata.jpg" alt="Barraca de batata frita" loading="lazy" width="400" height="300">
+          <div><h3>Barraca de batata frita</h3><p>Porções de batata frita.</p></div>
+        </article>
+        <article class="produto" data-grupo="Barracas">
+          <img src="images/hotdog.png" alt="Barraca de hot dog" loading="lazy" width="400" height="300">
+          <div><h3>Barraca de hot dog</h3><p>Cachorro-quente com molho e acompanhamentos.</p></div>
+        </article>
+        <article class="produto" data-grupo="Mais para a festa">
+          <img src="images/mesaecadeira.jpg" alt="Mesas e cadeiras" loading="lazy" width="400" height="300">
+          <div><h3>Mesas e cadeiras</h3><p>Cada conjunto tem uma mesa e quatro cadeiras.</p></div>
+        </article>
+        <article class="produto" data-grupo="Mais para a festa">
+          <img src="images/minnie.jpg" alt="Personagem Minnie" loading="lazy" width="400" height="300">
+          <div><h3>Personagem Minnie</h3><p>Participação da personagem no evento.</p></div>
+        </article>
+        <article class="produto" data-grupo="Mais para a festa">
+          <img src="images/sonic.jpg" alt="Personagem Sonic" loading="lazy" width="400" height="300">
+          <div><h3>Personagem Sonic</h3><p>Participação do personagem no evento.</p></div>
+        </article>
+        <article class="produto" data-grupo="Jogos e brinquedos">
+          <img src="images/playground.jpg" alt="Playground" loading="lazy" width="400" height="300">
+          <div><h3>Playground</h3><p>Conjunto com um escorregador e duas gangorras.</p></div>
+        </article>
+        <article class="produto" data-grupo="Mais para a festa">
+          <img src="images/decoração.jpg" alt="Decoração de aniversário" loading="lazy" width="400" height="300">
+          <div><h3>Decoração de aniversário</h3><p>Decoração temática e arcos de balões. Consulte o tema desejado.</p></div>
+        </article>
+      </div>
+      <button type="button" id="ver-catalogo" class="botao secundario" hidden>Ver catálogo completo</button>
     </section>
-
-    <!-- Por Que Nos Escolher -->
-    <section id="por-que">
-        <div class="container">
-            <h2 class="section-title">Por Que Nos Escolher?</h2>
-            <p class="section-subtitle">Veja os diferenciais que nos tornam a melhor escolha</p>
-            <div class="motivos">
-                <div class="motivo-card">
-                    <div class="motivo-icon"><i class="fa-solid fa-check"></i></div>
-                    <h3>Qualidade Garantida</h3>
-                    <p>Todos os nossos brinquedos são novos ou seminovos, passam por rigorosa manutenção e são higienizados após cada uso.</p>
-                </div>
-                <div class="motivo-card">
-                    <div class="motivo-icon"><i class="fa-solid fa-truck"></i></div>
-                    <h3>Entrega e Montagem</h3>
-                    <p>Nossa equipe cuida de tudo! Entregamos, montamos e buscamos no horário combinado, sem preocupação para você.</p>
-                </div>
-                <div class="motivo-card">
-                    <div class="motivo-icon"><i class="fa-solid fa-sack-dollar"></i></div>
-                    <h3>Melhor Custo-Benefício</h3>
-                    <p>Preços justos e competitivos, com diversas opções de pagamento e pacotes promocionais.</p>
-                </div>
-                <div class="motivo-card">
-                    <div class="motivo-icon"><i class="fa-solid fa-box-open"></i></div>
-                    <h3>Variedade de Opções</h3>
-                    <p>Amplo catálogo com brinquedos para todas as idades e tipos de eventos, dos clássicos aos mais modernos.</p>
-                </div>
-                <div class="motivo-card">
-                    <div class="motivo-icon"><i class="fa-solid fa-clock"></i></div>
-                    <h3>Pontualidade</h3>
-                    <p>Cumprimos rigorosamente os horários combinados de entrega e retirada, respeitando seu evento.</p>
-                </div>
-                <div class="motivo-card">
-                    <div class="motivo-icon"><i class="fa-solid fa-shield-halved"></i></div>
-                    <h3>Segurança em Primeiro Lugar</h3>
-                    <p>Todos os equipamentos seguem normas de segurança e contamos com seguro para total tranquilidade.</p>
-                </div>
-            </div>
+    <section id="por-que" class="como"><div class="largura">
+      <h2>Como alugar</h2>
+      <ol><li><strong>Escolha os itens</strong>Confira as medidas no catálogo e o espaço disponível na festa.</li><li><strong>Envie o pedido</strong>Informe o dia, os horários, o endereço e as quantidades.</li><li><strong>Combine com a Lory’s</strong>A equipe confere a disponibilidade e fala com você pelo WhatsApp sobre valores, entrega e retirada.</li></ol>
+    </div></section>
+    <section id="contato" class="orcamento"><div class="largura orcamento-grade">
+      <div class="introducao">
+        <h2>Peça seu <br>orçamento</h2>
+        <p>O valor é combinado para cada festa. A reserva fica pendente até a confirmação da Lory’s.</p>
+        <div class="atendimento" id="atendimento">
+          <h3>Atendimento</h3>
+          <p>Segunda a sexta, 9h às 18h<br>Sábado, 9h às 12h</p>
+          <a href="https://wa.me/5511988681520">WhatsApp · (11) 98868-1520</a>
+          <a href="mailto:lorysbrinquedos@gmail.com">lorysbrinquedos@gmail.com</a>
+          <a href="https://www.instagram.com/brinquedos_lorys/">Instagram · @brinquedos_lorys</a>
         </div>
-    </section>
-
-    <!-- Nossos Serviços -->
-    <section class="servicos" id="servicos">
-        <div class="container">
-            <h2 class="section-title">Um Pouco dos Nossos Serviços</h2>
-            <p class="section-subtitle">Confira alguns dos brinquedos disponíveis para locação</p>
-            <div class="servicos-grid">
-                <div class="servico-card">
-                    <div class="servico-image"><img src="images/decoração.jpg" alt=""></div>
-                    <div class="servico-info">
-                        <h3>Decorações de aniversário</h3>
-                        <p>Fazemos decoração completa, já com arcos de bexigas. Desenvolvemos qualquer tema</p>
-                    </div>
-                </div>
-                <div class="servico-card">
-                    <div class="servico-image"><img src="images/toboga.jpg" alt=""></div>
-                    <div class="servico-info">
-                        <h3>Tobogã Premium</h3>
-                        <p>Adrenalina e diversão com nosso tobogã inflável.</p>
-                    </div>
-                </div>
-                <div class="servico-card">
-                    <div class="servico-image"><img src="images/piscina-bolinha.jpg" alt=""></div>
-                    <div class="servico-info">
-                        <h3>Piscina de Bolinhas</h3>
-                        <p>Perfeita para os pequenos se divertirem com segurança e conforto.</p>
-                    </div>
-                </div>
-                <div class="servico-card">
-                    <div class="servico-image"><img src="images/futsabao.jpg" alt=""></div>
-                    <div class="servico-info">
-                        <h3>Futebol de Sabão</h3>
-                        <p>Diversão molhada para os dias de calor! Sucesso absoluto em qualquer festa.</p>
-                    </div>
-                </div>
-                <div class="servico-card">
-                    <div class="servico-image"><img src="images/doce.jpg" alt="">l</div>
-                    <div class="servico-info">
-                        <h3>Barraca de Algodão-Doce</h3>
-                        <p>Muito algodão doce para comer e se divertir, as crianças amam!</p>
-                    </div>
-                </div>
-                <div class="servico-card">
-                    <div class="servico-image"><img src="images/pulapula.jpg" alt=""></div>
-                    <div class="servico-info">
-                        <h3>Pula-Pula</h3>
-                        <p>Ideal para todo tipo de criança, esse não pode faltar na sua festa.</p>
-                    </div>
-                </div>
+      </div>
+      <form id="pedido-festa" method="post" action="/.netlify/functions/pedidos">
+        <fieldset id="dados-pedido">
+          <legend class="sr">Solicitação de orçamento</legend>
+          <fieldset class="bloco"><legend>Quando é a festa?</legend>
+            <label>Dia da festa<input id="pedido-dia" type="date" name="dia" required></label>
+            <div class="dupla">
+              <label>Início<input type="time" name="inicio" required></label>
+              <label>Término<input type="time" name="fim" required></label>
             </div>
-        </div>
-    </section>
-
-    <!-- Catálogo -->
-    <section id="catalogo">
-        <div class="container">
-            <h2 class="section-title">Conheça Nossos Serviços</h2>
-            <p class="section-subtitle">Catálogo completo e informações</p>
-            
-            <!-- Barra de Pesquisa -->
-            <div class="search-container">
-                <input type="text" id="searchInput" class="search-box" placeholder="🔍 Pesquisar brinquedos..." onkeyup="pesquisarBrinquedos()">
-                <p id="resultadoTexto" class="resultado-texto"></p>
-            </div>
-
-            <div class="catalogo-grid" id="catalogoGrid">
-                <div class="catalogo-item" data-nome="Centopeia Gigante" data-descricao="Ideal para crianças até 10 anos | Acompanha Monitor">
-                    <div class="catalogo-image"><img src="images/centopeia.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Centopeia Gigante</h3>
-                        <p>Ideal para crianças até 10 anos | Acompanha Monitor</p>
-                        <!-- <div class="preco">R$ 250,00/dia</div> -->
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Tobogã Premium" data-descricao="Dimensões: Altura 4.2m 5x3m | Acomponha monitor | Motor 220w | Período de 4 horas do evento.">
-                    <div class="catalogo-image"><img src="images/toboga.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Tobogã Premium</h3>
-                        <p>Dimensões: Altura 4.2m 5x3m | Acomponha monitor | Motor 220w | Período de 4 horas do evento.</p>
-                    </div>
-
-                </div>
-                <div class="catalogo-item" data-nome="Futebol de Sabão" data-descricao="dimensões 10x5m inclui sabão e monitor futebol sabao">
-                    <div class="catalogo-image"><img src="images/futsabao.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Futebol de Sabão 10x5m</h3>
-                        <p>Dimensões: 10x5m | Inclui sabão e monitor | Ideal para crianças até 14 anos</p>
-                        
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Futebol de Sabão" data-descricao="dimensões 8x4m inclui sabão e monitor futebol sabao">
-                    <div class="catalogo-image"><img src="images/futsabao8x4.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Futebol de Sabão 8x4m</h3>
-                        <p>Dimensões: 8x4m | Inclui sabão e monitor | Ideal para crianças até 14 anos</p>
-                        
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Touro Mecânico" data-descricao="Dimensões: 5x5m | Acompanha Monitor | Peso Máximo: 100kg">
-                    <div class="catalogo-image"><img src="images/touro2.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Touro Mecânico</h3>
-                        <p>Dimensões: 5x5m | Acompanha Monitor | Peso Máximo: 100kg</p>
-                    </div>
-                </div>
-                
-                <div class="catalogo-item" data-nome="Guerra de cotonetes" data-descricao="Alegria dos adultos e crianças | Acompanha Monitor">
-                    <div class="catalogo-image"><img src="images/cotonete.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Guerra de cotonetes</h3>
-                        <p> Alegria dos adultos e crianças | Acompanha Monitor</p>
-                    </div>
-                </div>
-
-
-                <div class="catalogo-item" data-nome="Pula-Pula Cama elástica" data-descricao="Alegria das crianças | Acompanha Monitor">
-                    <div class="catalogo-image"><img src="images/pulapula.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Pula-Pula </h3>
-                        <p>Tam: 4,27m | Alegria das crianças | Acompanha Monitor</p>
-                    </div>
-                </div>
-                
-                <div class="catalogo-item" data-nome="Pula-Pula Cama elástica" data-descricao="Alegria das crianças | Acompanha Monitor">
-                    <div class="catalogo-image"><img src="images/camaelastica3m.webp" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Pula-Pula </h3>
-                        <p>Tam: 3m | Alegria das crianças | Acompanha Monitor</p>
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Pula-Pula Cama elástica" data-descricao="Alegria das crianças | Acompanha Monitor">
-                    <div class="catalogo-image"><img src="images/camaelastica2m.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Pula-Pula </h3>
-                        <p>Tam: 2,44m | Alegria das crianças | Acompanha Monitor</p>
-                    </div>
-                </div>
-                
-                <div class="catalogo-item" data-nome="Piscina de Bolinhas" data-descricao="idade recomendada até 8 anos">
-                    <div class="catalogo-image">
-                        <img src="images/piscina-bolinha.jpg" alt="" > 
-                        
-                    </div>
-                    <div class="catalogo-info">
-                        <h3>Piscina de Bolinhas 1,5x1,5m</h3>
-                        <p>idade recomendada até 8 anos</p>
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Piscina de Bolinhas" data-descricao="idade recomendada até 8 anos">
-                    <div class="catalogo-image"><img src="images/bolinha2x2.webp" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Piscina de Bolinhas 2x2m</h3>
-                        <p>idade recomendada até 8 anos</p>
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Corrida Maluca" data-descricao="Ideal para crianças até de 8 anos">
-                    <div class="catalogo-image"><img src="images/minitoboga.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Mini Tobogã</h3>
-                        <p>Ideal para crianças até de 8 anos </p>                       
-                    </div>
-                </div>
-
-                
-                <!-- novos -->
-                <div class="catalogo-item" data-nome="castelinho" data-descricao="Ideal para crianças acima de até anos ">
-                    <div class="catalogo-image"><img src="images/castelinho.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Castelinho</h3>
-                        <p> Ideal para crianças de até 6 anos </p>                       
-                    </div>
-                </div>
-                
-                <div class="catalogo-item" data-nome="Fliperama" data-descricao="Com mais de 2.000 jogos | Ideal para crianças acima de 5 anos ">
-                    <div class="catalogo-image"><img src="images/fliperama.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Fliperama</h3>
-                        <p>Com mais de 2.000 jogos | Ideal para crianças acima de 5 anos </p>                       
-                    </div>
-                </div>
-
-               <div class="catalogo-item" data-nome="Canhão de espuma" data-descricao="Canhão de espuma">
-                    <div class="catalogo-image"><img src="images/canhao.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Canhão de Espuma</h3>
-                        <p>Canhão de espuma super divertido, Otimo para acompanhar o futebol de sabão</p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Ping-Pong" data-descricao=" Ideal para crianças acima de 7 anos ">
-                    <div class="catalogo-image"><img src="images/pingpong.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Ping-Pong</h3>
-                        <p>Ideal para crianças acima de 7 anos </p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Airgame" data-descricao="Ideal para crianças acima de 5 anos ">
-                    <div class="catalogo-image"><img src="images/airgame.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Air-Game</h3>
-                        <p>Ideal para crianças acima de 5 anos </p>                       
-                    </div>
-                </div>
-
-                
-               
-                
-                <div class="catalogo-item" data-nome="Mini Tobogã" data-descricao="Ideal para crianças acima de 4 anos">
-                    <div class="catalogo-image"><img src="images/maluca.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Corrida Maluca</h3>
-                        <p>Ideal para crianças acima de 4 anos </p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Mesa de Pebolim" data-descricao="Mesa de Pebolim profissional">
-                    <div class="catalogo-image"><img src="images/pebolim.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Mesa de Pebolim</h3>
-                        <p>Mesa de Pebolim profissional </p>                       
-                    </div>
-                </div>
-               
-                <div class="catalogo-item" data-nome="tombo-legal" data-descricao="tombo-legal">
-                    <div class="catalogo-image"><img src="images/tombolegal.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Tombo Legal</h3>
-                        <p>Ideal para crianças acima de 4 anos </p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Basquete Eletrônico" data-descricao="Basquete Duplo | Placar Eletrônico com pontuação | idade recomendada apartir de 7 anos ">
-                    <div class="catalogo-image"><img src="images/basquete.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Basquete Eletrônico</h3>
-                        <p>Basquete Duplo | Placar Eletrônico com pontuação | idade recomendada apartir de 7 anos </p>                       
-                    </div>
-                </div>
-
-                
-                
-                <div class="catalogo-item" data-nome="Pipoca" data-descricao="Barraquinha de pipoca ">
-                    <div class="catalogo-image"><img src="images/pipoca.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Barraca de Pipoca</h3>
-                        <p>Barraca de Pipoca, quem não gosta de uma pipoca né </p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Barra de Algodão-Doce" data-descricao="Muito algodão doce para comer e se divertir, as crianças amam!">
-                    <div class="catalogo-image"><img src="images/doce.avif" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Barraca de Algodão-Doce</h3>
-                        <p>Muito algodão doce para comer e se divertir, as crianças amam!</p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Barra de Crepe" data-descricao="Crepes deliciosos para comer quando sentir aquela fome">
-                    <div class="catalogo-image"><img src="images/crepe.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Barraca de Crepe</h3>
-                        <p>Crepes deliciosos para comer quando sentir aquela fome</p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Barra de Batata Frita" data-descricao="Barraquinha de Batata Frita para seu evento ficar ainda melhor!">
-                    <div class="catalogo-image"><img src="images/batata.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Barraca de Batata Frita</h3>
-                        <p>Barraquinha de Batata Frita para seu evento ficar ainda melhor!</p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Barra de Hot Dog Cachorro Quente" data-descricao="Barraquinha de Hot Dog para seu evento ficar ainda melhor!">
-                    <div class="catalogo-image"><img src="images/hotdog.png" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Barraca de Hot Dog</h3>
-                        <p>Barraquinha de Hot Dog para seu evento ficar ainda melhor! | Pão fresquinho, molho com salsicha Perdigão, batata palha, ketchup e maionese</p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="mesas e cadeiras" data-descricao="jogo de mesas e cadeiras">
-                    <div class="catalogo-image"><img src="images/mesaecadeira.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Mesas e Caideras</h3>
-                        <p>1 mesa com 4 cadeiras</p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Personagem Minnie" data-descricao="Tenha a Minnie alegrando a sua festa!!">
-                    <div class="catalogo-image"><img src="images/minnie.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Personagem Minnie</h3>
-                        <p>Tenha a Minnie alegrando a sua festa!!</p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Personagem Sonic" data-descricao="Tenha o Sonic alegrando a sua festa!!">
-                    <div class="catalogo-image"><img src="images/sonic.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Personagem Sonic</h3>
-                        <p>Tenha o Sonic alegrando a sua festa!!</p>                       
-                    </div>
-                </div>
-
-                <div class="catalogo-item" data-nome="Playground Espaço Infantil" data-descricao="1 escorregador + 2 gangorras">
-                    <div class="catalogo-image"><img src="images/playground.jpg" alt=""></div>
-                    <div class="catalogo-info">
-                        <h3>Playground</h3>
-                        <p>1 escorregador + 2 gangorras</p>                       
-                    </div>
-                </div>
-
-            </div>
-        </div>
-    </section>
-
-    <!-- Contato -->
-    <section class="contato" id="contato">
-        <div class="container">
-            <h2 class="section-title">Fale Conosco</h2>
-            <p class="section-subtitle">Entre em contato e faça seu orçamento sem compromisso <br>Preços a combinar</p>
-            <div class="contato-content">
-                <div class="contato-form">
-                    <form id="pedido-festa" method="post" action="/.netlify/functions/pedidos">
-                        <fieldset id="dados-pedido">
-                            <legend>Dados da festa</legend>
-                            <div class="form-group">
-                                <label for="pedido-nome">Seu nome</label>
-                                <input id="pedido-nome" name="cliente_nome" autocomplete="name" required maxlength="150">
-                            </div>
-                            <div class="form-group">
-                                <label for="pedido-fone">WhatsApp com DDD</label>
-                                <input id="pedido-fone" name="cliente_telefone" type="tel" autocomplete="tel" required maxlength="30" placeholder="(11) 99999-9999">
-                            </div>
-                            <div class="form-group">
-                                <label for="pedido-email">E-mail (opcional)</label>
-                                <input id="pedido-email" name="cliente_email" type="email" autocomplete="email" maxlength="254">
-                            </div>
-                            <div class="form-group">
-                                <label for="pedido-endereco">Endereço da festa</label>
-                                <input id="pedido-endereco" name="endereco" required maxlength="350" placeholder="Rua, número, bairro e cidade">
-                            </div>
-                            <div class="pedido-horarios">
-                                <div class="form-group">
-                                    <label for="pedido-inicio">Início da festa</label>
-                                    <input id="pedido-inicio" name="inicio" type="datetime-local" required>
-                                </div>
-                                <div class="form-group">
-                                    <label for="pedido-fim">Término da festa</label>
-                                    <input id="pedido-fim" name="fim" type="datetime-local" required>
-                                </div>
-                            </div>
-                            <p class="pedido-fuso">Use o horário de São Paulo.</p>
-                            <fieldset id="pedido-itens">
-                                <legend>Brinquedos e quantidades</legend>
-                                <p id="estado-catalogo" role="status"></p>
-                                <div id="linhas-pedido"></div>
-                                <button type="button" class="pedido-secundario" id="tentar-catalogo" hidden>Carregar brinquedos novamente</button>
-                                <button type="button" class="pedido-secundario" id="mais-item" disabled>+ Adicionar outro item</button>
-                            </fieldset>
-                            <div class="form-group">
-                                <label for="pedido-obs">Observações (opcional)</label>
-                                <textarea id="pedido-obs" name="observacoes" maxlength="1600" placeholder="Há escadas ou alguma orientação para a entrega?"></textarea>
-                            </div>
-                            <div hidden aria-hidden="true">
-                                <label>Website <input name="website" tabindex="-1" autocomplete="off"></label>
-                            </div>
-                            <button id="enviar-pedido" type="submit" class="btn-submit" disabled>Solicitar orçamento</button>
-                        </fieldset>
-                        <p id="estado-pedido" role="status" aria-live="polite"></p>
-                        <noscript>Ative o JavaScript para solicitar pelo site ou entre em contato pelo telefone ao lado.</noscript>
-                    </form>
-                </div>
-                <div class="contato-info">
-                    <div class="info-item">
-                        <div class="info-icon"><i class="fa-solid fa-mobile"></i></div>
-                        <div>
-                            <h3>Telefone/WhatsApp</h3>
-                            <p>(11) 98868-1520</p>
-                        </div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-icon"><i class="fa-regular fa-envelope"></i></div>
-                        <div>
-                            <h3>E-mail</h3>
-                            <p>lorysbrinquedos@gmail.com</p>
-                        </div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-icon"><i class="fa-brands fa-instagram"></i></div>
-                        <div>
-                            <h3>Instagram</h3>                        
-                            <a href="https://www.instagram.com/brinquedos_lorys/" target="_blank" rel="noopener noreferrer">@brinquedos_lorys</a>
-                        </div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-icon"><i class="fa-solid fa-map-location"></i></div>
-                        <div>
-                            <h3>Endereço</h3>
-                            <p>Itapecerica da Serra - SP</p>
-                        </div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-icon"><i class="fa-solid fa-clock"></i></div>
-                        <div>
-                            <h3>Horário de Atendimento</h3>
-                            <p>Seg a Sex: 9h às 18h<br>Sábado: 9h às 12h</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Footer -->
-    <footer>
-        <div class="footer-content">
-            <div class="footer-section">
-                <h3>Lory´s Brinquedos</h3>
-                <p>Transformando eventos em momentos inesquecíveis com qualidade e segurança.</p>
-            </div>
-            <div class="footer-section">
-                <h3>Links Rápidos</h3>
-                <ul>
-                    <li><a href="#inicio">Início</a></li>
-                    <li><a href="#quem-somos">Quem Somos</a></li>
-                    <li><a href="#servicos">Serviços</a></li>
-                    <li><a href="#catalogo">Catálogo</a></li>
-                    <li><a href="#contato">Contato</a></li>
-                </ul>
-            </div>
-            <div class="footer-section">
-                <h3>Serviços</h3>
-                <ul>
-                    <li><a href="#">Brinquedos Infláveis</a></li>
-                    <li><a href="#">Tobogãs</a></li>
-                    <li><a href="#">Futebol de Sabão</a></li>
-                    <li><a href="#">Piscina de Bolinhas</a></li>
-                    <li><a href="#">Circuitos</a></li>
-                </ul>
-            </div>
-            <div class="footer-section">
-                <h3>Contato</h3>
-                <ul>
-                    <li><i class="fa-solid fa-mobile"></i> (11) 98868-1520</li>
-                    <li><i class="fa-regular fa-envelope"></i> contato@diversaoefesta.com.br</li>
-                    <li><i class="fa-solid fa-map-location"></i> Itapecerica da Serra - SP</li>
-                </ul>
-            </div>
-        </div>
-        <div class="footer-bottom">
-            <p>&copy; 2025 Lory´s Brinquedos. Todos os direitos reservados.</p>
-        </div>
-    </footer>
-<script src="script.js"></script>
-<script src="pedido.js" defer></script>
+            <label class="marcar"><input type="checkbox" name="outro_dia"> A festa termina em outro dia</label>
+            <label id="rotulo-dia-fim" hidden>Dia do término<input type="date" name="dia_fim" disabled></label>
+            <small>Horário de São Paulo.</small>
+          </fieldset>
+          <fieldset class="bloco"><legend>Onde vamos montar?</legend>
+            <label>CEP (opcional)<input name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000"></label>
+            <small id="estado-cep" role="status"></small>
+            <label>Rua ou estrada<input name="logradouro" autocomplete="address-line1" required maxlength="130"></label>
+            <div class="dupla"><label>Número<input name="numero" required maxlength="12" placeholder="Número ou S/N"></label>
+            <label>Complemento (opcional)<input name="complemento" autocomplete="address-line2" maxlength="60"></label></div>
+            <label>Bairro<input name="bairro" maxlength="60"></label>
+            <div class="dupla"><label>Cidade<input name="localidade" autocomplete="address-level2" required maxlength="60"></label>
+            <label>UF<input name="uf" autocomplete="address-level1" required minlength="2" maxlength="2" placeholder="SP"></label></div>
+          </fieldset>
+          <fieldset class="bloco" id="pedido-itens"><legend>O que você quer alugar?</legend>
+            <p id="estado-catalogo" role="status"></p><div id="linhas-pedido"></div>
+            <button type="button" class="botao secundario" id="tentar-catalogo" hidden>Tentar carregar de novo</button>
+            <button type="button" class="botao secundario" id="mais-item" disabled>+ Adicionar outro item</button>
+          </fieldset>
+          <fieldset class="bloco"><legend>Seu contato</legend>
+            <div class="dupla"><label>Nome<input name="cliente_nome" autocomplete="name" required maxlength="150"></label>
+            <label>WhatsApp com DDD<input name="cliente_telefone" type="tel" autocomplete="tel" required maxlength="30" placeholder="(11) 99999-9999"></label></div>
+            <label>E-mail (opcional)<input name="cliente_email" type="email" autocomplete="email" maxlength="254"></label>
+            <label>Observações (opcional)<textarea name="observacoes" maxlength="1600" rows="2" placeholder="Alguma orientação para a entrega?"></textarea></label>
+          </fieldset>
+          <div hidden aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+          <button id="enviar-pedido" type="submit" class="botao primario" disabled>Solicitar orçamento</button>
+        </fieldset>
+        <p id="estado-pedido" role="status" aria-live="polite"></p>
+        <noscript>Ative o JavaScript para enviar o formulário ou peça seu orçamento pelo WhatsApp.</noscript>
+      </form>
+    </div></section>
+  </main>
+  <footer><div class="largura"><strong>Lory’s Brinquedos</strong><span>Itapecerica da Serra · SP</span><a href="mailto:lorysbrinquedos@gmail.com">lorysbrinquedos@gmail.com</a><a href="#inicio">Voltar ao início ↑</a></div></footer>
 </body>
+</html>

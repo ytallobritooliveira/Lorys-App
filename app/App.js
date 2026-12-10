@@ -5,6 +5,7 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   Text,
   View,
@@ -19,6 +20,7 @@ import { Botao, Campo, Aviso, cor, s } from "./src/ui";
 import { hoje, civil } from "./src/tempo";
 import { requisitar } from "./src/api";
 import * as sessao from "./src/sessao";
+import { observarAberturaDaNotificacao } from "./src/toqueNoAviso";
 
 function Login({ entrar }) {
   const [email, setEmail] = useState(""),
@@ -42,14 +44,12 @@ function Login({ entrar }) {
     }
   }
   return (
-    <View style={[s.body, { maxWidth: 440, paddingTop: 52 }]}>
+    <View style={[s.body, { maxWidth: 440, paddingTop: 36 }]}>
       <Image
-        source={require("./assets/castelo.png")}
-        style={{ width: 80, height: 80 }}
+        source={require("./assets/logo-lorys.png")}
+        accessibilityLabel="Lory’s Brinquedos"
+        style={{ width: 156, height: 144, alignSelf: "center" }}
       />
-      <Text style={{ fontWeight: "900", fontSize: 22, color: cor.pink }}>
-        Lory’s Brinquedos
-      </Text>
       <Text style={s.title}>Entrar na agenda</Text>
       <View style={s.card}>
         <Campo
@@ -100,13 +100,19 @@ function Gestao() {
     setRetornoPedido("");
     setRota({ nome, registro });
   }
-  function atualizar() {
+  const atualizar = useCallback(() => setCiclo((n) => n + 1), []);
+  const abrirPendentes = useCallback(() => {
+    setErro("");
+    setRetornoPedido("");
+    setPendentes(null);
+    setRota({ nome: "pendentes" });
     setCiclo((n) => n + 1);
-  }
-  const sair = useCallback(async () => {
+  }, []);
+  useEffect(() => observarAberturaDaNotificacao(abrirPendentes, atualizar), [abrirPendentes, atualizar]);
+  const sair = useCallback(async (sessaoVencida = false) => {
     geracao.current++;
     setToken(null);
-    setRota({ nome: "agenda" });
+    setRota((atual) => sessaoVencida && atual.nome === "pendentes" ? atual : { nome: "agenda" });
     setEstoque([]);
     setFestas([]);
     setPendentes(null);
@@ -120,7 +126,7 @@ function Gestao() {
       try {
         return await requisitar(caminho, { ...opcoes, token });
       } catch (e) {
-        if (e.status === 401) await sair();
+        if (e.status === 401) await sair(true);
         throw e;
       }
     },
@@ -244,7 +250,10 @@ function Gestao() {
     }
   }
   if (token === undefined)
-    return <ActivityIndicator accessibilityLabel="Abrindo sessão" />;
+    return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "white", gap: 18 }}>
+      <Image accessibilityLabel="Lory’s Brinquedos" style={{ width: 174, height: 174 }} source={require("./assets/logo-lorys.png")} />
+      <ActivityIndicator accessibilityLabel="Abrindo sessão" color={cor.pink} />
+    </View>;
   if (!token)
     return (
       <ScrollView keyboardShouldPersistTaps="handled">
@@ -265,20 +274,21 @@ function Gestao() {
           {
             backgroundColor: "#fff",
             paddingHorizontal: 16,
-            paddingVertical: 8,
+            paddingVertical: 5,
+            borderBottomWidth: 2, borderBottomColor: cor.rose,
           },
         ]}
       >
         <View style={s.row}>
           <Image
-            source={require("./assets/castelo.png")}
-            style={{ width: 34, height: 34 }}
+            source={require("./assets/logo-lorys.png")}
+            style={{ width: 50, height: 50 }}
           />
           <Text style={{ fontSize: 20, fontWeight: "900", color: cor.pink }}>
             Lory’s <Text style={{ color: cor.blue }}>Gestão</Text>
           </Text>
         </View>
-        <Botao text="Sair" onPress={sair} />
+        <Botao text="Sair" onPress={() => sair()} />
       </View>
       <ScrollView
         ref={scroll}
@@ -336,34 +346,20 @@ function Gestao() {
                   .includes(busca.toLowerCase()),
               )
               .map((v) => (
-                <View key={v.id} style={s.card}>
-                  <Text style={s.h2}>
-                    {v.nome} · {v.descricao}
-                  </Text>
-                  <Text style={s.muted}>
-                    {v.ativa ? "Ativa" : "Arquivada"} ·{" "}
-                    {
-                      {
-                        inflavel: "Inflável",
-                        barraca: "Barraca",
-                        outro: "Outro",
-                      }[v.categoria]
-                    }
-                  </Text>
-                  <Text style={s.text}>
-                    {v.qtd_total} no total · {v.qtd_manutencao} em manutenção
-                  </Text>
-                  <Text style={s.muted}>
-                    {v.qtd_total - v.qtd_manutencao} em operação ·{" "}
-                    {v.precisa_monitor
-                      ? "Precisa de monitor"
-                      : "Monitor opcional"}
-                  </Text>
-                  <Botao
-                    text="Ajustar estoque"
-                    onPress={() => ir("formEstoque", v)}
-                  />
-                </View>
+                <Pressable key={v.id} accessibilityRole="button"
+                  accessibilityLabel={`Ajustar estoque de ${v.nome}, ${v.descricao}`}
+                  onPress={() => ir("formEstoque", v)}
+                  style={({ pressed }) => [s.itemEstoque, pressed && { opacity: 0.7 }]}>
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={s.h2}>{v.nome}</Text>
+                    <Text style={s.muted}>{v.descricao} · {v.ativa ? "Ativa" : "Arquivada"}</Text>
+                    <Text style={s.muted}>{v.qtd_total} no total · {v.qtd_manutencao} em manutenção</Text>
+                  </View>
+                  <View style={s.saldo}>
+                    <Text style={s.numeroSaldo}>{v.qtd_total - v.qtd_manutencao}</Text>
+                    <Text style={{ fontSize: 12, color: cor.blue }}>em operação</Text>
+                  </View>
+                </Pressable>
               ))}
           </>
         )}
@@ -391,6 +387,13 @@ function Gestao() {
           <FormEstoque
             item={rota.registro}
             salvar={salvarItem}
+            excluir={async () => {
+              const item = rota.registro;
+              await api("/api/estoque/" + item.id, { method: "DELETE", data: { versao: item.versao } });
+              setEstoque((itens) => itens.filter((v) => v.id !== item.id));
+              ir("estoque");
+              atualizar();
+            }}
             voltar={voltar}
           />
         )}
@@ -410,11 +413,7 @@ function Gestao() {
             text="Pendentes"
             primary={emPendentes}
             style={{ flex: 1 }}
-            onPress={() => {
-              setPendentes(null);
-              ir("pendentes");
-              atualizar();
-            }}
+            onPress={abrirPendentes}
           />
           <Botao
             text="Estoque"

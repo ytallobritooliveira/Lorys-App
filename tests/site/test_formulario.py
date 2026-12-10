@@ -1,0 +1,113 @@
+"""Teste no navegador. Requer Python, playwright e 'playwright install chromium'."""
+import os
+import threading
+import unittest
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+SITE = Path(__file__).resolve().parents[2] / "site"
+
+
+class Servidor(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+class Formulario(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.servidor = ThreadingHTTPServer(("127.0.0.1", 0), partial(Servidor, directory=SITE))
+        threading.Thread(target=cls.servidor.serve_forever, daemon=True).start()
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+        cls.servidor.shutdown()
+        cls.servidor.server_close()
+
+    def setUp(self):
+        self.page = self.browser.new_page(viewport={"width": 390, "height": 844}, locale="pt-BR")
+        self.addCleanup(self.page.close)
+        self.pedidos = []
+        self.respostas = [202]
+        self.page.route("**/.netlify/functions/pedidos", self.ponte)
+        self.page.goto(f"http://127.0.0.1:{self.servidor.server_port}/")
+
+    def ponte(self, route):
+        if route.request.method == "GET":
+            return route.fulfill(json=[{"id": "3", "nome": "Futebol de sabão", "descricao": "8 × 4 m"}])
+        self.pedidos.append(route.request.post_data_json)
+        route.fulfill(status=self.respostas.pop(0), json={"mensagem": "Recebido", "erro": "Tente de novo"})
+
+    def campo(self, nome):
+        return self.page.locator(f'[name="{nome}"]')
+
+    def test_catalogo_e_layout(self):
+        page = self.page
+        self.assertEqual(page.locator(".produto").count(), 31)
+        page.locator("#ver-catalogo").click()
+        expect(page.locator(".produto:visible")).to_have_count(31)
+        page.locator("#searchInput").fill("futebol de sabao")
+        # O canhão de espuma também menciona futebol de sabão na descrição.
+        expect(page.locator(".produto:visible")).to_have_count(3)
+        self.assertEqual(page.locator("footer a[href^=mailto]").get_attribute("href"),
+                         page.locator("#atendimento a[href^=mailto]").get_attribute("href"))
+        for largura in [320, 390, 1280]:
+            page.set_viewport_size({"width": largura, "height": 800})
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        self.assertTrue(all((SITE / src).is_file() for src in page.locator("img").evaluate_all(
+            "(imagens) => imagens.map(i=>i.getAttribute('src'))")))
+
+    def test_cep_indisponivel_e_endereco_editavel(self):
+        self.page.route("https://viacep.com.br/**", lambda r: r.abort())
+        self.campo("cep").fill("99999999")
+        expect(self.page.locator("#estado-cep")).to_contain_text("preencher")
+        self.campo("logradouro").fill("Estrada do evento")
+        expect(self.campo("logradouro")).to_have_value("Estrada do evento")
+
+    def test_pedido_com_rolinho_virada_do_dia_e_reenvio(self):
+        page = self.page
+        self.respostas = [503, 202]
+        page.route("https://viacep.com.br/**", lambda r: r.fulfill(json={
+            "logradouro": "Praça da Sé", "bairro": "Sé", "localidade": "São Paulo", "uf": "SP"
+        }))
+        self.campo("dia").fill("2090-12-21")
+        page.get_by_role("button", name="Início, 10:00").click()
+        hora = page.get_by_role("spinbutton", name="Hora", exact=True)
+        minuto = page.get_by_role("spinbutton", name="Minuto")
+        hora.press("End")
+        minuto.press("ArrowDown")
+        page.get_by_role("button", name="Usar horário").click()
+        expect(self.campo("inicio")).to_have_value("23:01")
+        page.get_by_role("button", name="Término, 14:00").click()
+        hora.press("Home")
+        page.get_by_role("button", name="Cancelar").click()
+        expect(self.campo("fim")).to_have_value("14:00")
+        self.campo("outro_dia").check()
+        expect(self.campo("dia_fim")).to_have_value("2090-12-22")
+        self.campo("cep").fill("01001000")
+        expect(self.campo("logradouro")).to_have_value("Praça da Sé")
+        self.campo("numero").fill("12")
+        self.campo("cliente_nome").fill("Festa de teste")
+        self.campo("cliente_telefone").fill("11900000000")
+        page.locator("#linhas-pedido select").select_option("3")
+        page.locator("#enviar-pedido").click()
+        expect(page.locator("#estado-pedido")).to_contain_text("Tente de novo")
+        page.locator("#enviar-pedido").click()
+        expect(page.locator("#estado-pedido")).to_contain_text("Pedido recebido")
+        self.assertEqual(self.pedidos[0], self.pedidos[1])
+        self.assertEqual(self.pedidos[0]["inicio"], "2090-12-21T23:01:00-03:00")
+        self.assertEqual(self.pedidos[0]["fim"], "2090-12-22T14:00:00-03:00")
+        self.assertIn("Praça da Sé, 12, Sé, São Paulo, SP", self.pedidos[0]["endereco"])
+        expect(self.campo("cep")).to_have_value("")
+        expect(page.get_by_role("button", name="Início, 10:00")).to_be_visible()
+
+
+if __name__ == "__main__":
+    unittest.main()

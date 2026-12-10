@@ -50,7 +50,8 @@ app.use((err, req, res, next) => {
   res.status(status).json({ erro: mensagem, codigo: err.code });
 });
 if (require.main === module)
-  app.listen(process.env.PORT || 3000, () =>
-    console.log("API da Lory’s iniciada."),
-  );
+  app.listen(process.env.PORT || 3000, () => {
+    require("./services/notificacoes").despacharAvisos();
+    console.log("API da Lory’s iniciada.");
+  });
 module.exports = app;

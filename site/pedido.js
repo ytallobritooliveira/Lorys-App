@@ -49,7 +49,7 @@
     }
 
     async function carregarCatalogo() {
-        if (carregando) return;
+        if (carregando || opcoes.length) return;
         carregando = true;
         tentar.hidden = true;
         estadoCatalogo.textContent = "Buscando os brinquedos da locadora. Pode levar alguns instantes…";
@@ -75,6 +75,9 @@
     }
     adicionar.addEventListener("click", () => adicionarLinha(true));
     tentar.addEventListener("click", carregarCatalogo);
+    for (const link of document.querySelectorAll('a[href="#contato"]')) {
+        link.addEventListener("click", carregarCatalogo, { once: true });
+    }
     // Visitas à página inicial só acionam a API quando o cliente chega ao formulário.
     if ("IntersectionObserver" in window) {
         const observador = new IntersectionObserver((entradas) => {
@@ -101,19 +104,50 @@
         return anterior.chave;
     }
 
-    function horario(campo) {
-        // A locadora atende no fuso de São Paulo, mesmo se o cliente estiver em outra região.
-        return campo.value + (campo.value.length === 16 ? ":00" : "") + "-03:00";
+    const formatoDia = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+    });
+    function ajustarDatas() {
+        campos.dia.min = formatoDia.format(new Date());
+        const outroDia = campos.outro_dia.checked;
+        document.getElementById("rotulo-dia-fim").hidden = !outroDia;
+        campos.dia_fim.disabled = !outroDia;
+        campos.dia_fim.required = outroDia;
+        if (campos.dia.value) {
+            const seguinte = new Date(campos.dia.value + "T12:00:00Z");
+            seguinte.setUTCDate(seguinte.getUTCDate() + 1);
+            campos.dia_fim.min = seguinte.toISOString().slice(0, 10);
+            if (outroDia && campos.dia_fim.value < campos.dia_fim.min) {
+                campos.dia_fim.value = campos.dia_fim.min;
+            }
+        }
     }
+    for (const campo of [campos.dia, campos.dia_fim]) {
+        campo.addEventListener("click", () => {
+            // Em navegadores sem showPicker o próprio campo abre o seletor nativo.
+            try { campo.showPicker?.(); } catch {}
+        });
+    }
+    campos.dia.addEventListener("input", ajustarDatas);
+    campos.outro_dia.addEventListener("change", ajustarDatas);
+    ajustarDatas();
 
     form.addEventListener("submit", async (evento) => {
         evento.preventDefault();
         if (enviando || !opcoes.length) return;
-        const inicio = horario(campos.inicio);
-        const fim = horario(campos.fim);
+        const dia = campos.dia.value;
+        const diaFim = campos.outro_dia.checked ? campos.dia_fim.value : dia;
+        const inicio = dia + "T" + campos.inicio.value + ":00-03:00";
+        const fim = diaFim + "T" + campos.fim.value + ":00-03:00";
         estado.dataset.erro = "sim";
-        if (new Date(inicio) <= new Date() || new Date(fim) <= new Date(inicio)) {
-            estado.textContent = "Escolha um início futuro e um término depois do início.";
+        if (new Date(inicio) <= new Date()) {
+            estado.textContent = "Escolha uma data e um horário de início futuros.";
+            campos.dia.focus();
+            return;
+        }
+        if (new Date(fim) <= new Date(inicio)) {
+            estado.textContent = "O término precisa ser depois do início. Se a festa passar da meia-noite, marque que termina em outro dia.";
+            campos.fim.focus();
             return;
         }
         const telefone = campos.cliente_telefone.value.replace(/\D/g, "");
@@ -126,7 +160,8 @@
             cliente_nome: campos.cliente_nome.value.trim(),
             cliente_telefone: telefone,
             cliente_email: campos.cliente_email.value.trim(),
-            endereco: campos.endereco.value.trim(),
+            endereco: [campos.logradouro, campos.numero, campos.complemento, campos.bairro, campos.localidade, campos.uf, campos.cep]
+                .map((campo) => campo.value.trim()).filter(Boolean).join(", "),
             inicio, fim,
             itens: Array.from(linhas.children, (linha) => ({
                 variacao_id: linha.querySelector("select").value,
@@ -153,6 +188,7 @@
                 return;
             }
             form.reset();
+            ajustarDatas();
             linhas.replaceChildren();
             adicionarLinha();
             anterior = null;

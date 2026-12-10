@@ -12,7 +12,7 @@ test("agenda marca a festa no segundo dia e abre seu detalhe", async()=>{
   await render(<Agenda dia="2030-06-01" setDia={jest.fn()} festas={[festa]} nova={jest.fn()} abrir={abrir}/>);
   await fireEvent.press(screen.getByLabelText("Abrir Luna"));
   expect(abrir).toHaveBeenCalledWith("7");
-  expect(screen.getByLabelText("01/06/2030, com festa")).toBeTruthy();
+  expect(screen.getByLabelText("01/06/2030, pendente")).toBeTruthy();
 });
 test("exclusão exige confirmação e pode ser desfeita antes de enviar",async()=>{
   const excluir=jest.fn();

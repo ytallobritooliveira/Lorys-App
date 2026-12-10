@@ -8,7 +8,7 @@ const {
   conferirVersao,
 } = require("./dados");
 const estoque = require("./estoque");
-const { avisarPedidoDoSite } = require("./notificacoes");
+const { despacharAvisos } = require("./notificacoes");
 const {
   consultarDisponibilidade,
 } = require("../repositories/estoqueRepository");
@@ -16,7 +16,7 @@ const {
 const consulta = `SELECT a.*,
   COALESCE((SELECT jsonb_agg(jsonb_build_object(
     'variacao_id',v.id::text,'quantidade',i.quantidade,'nome',b.nome,'descricao',v.descricao,
-    'preco_unitario_centavos',i.preco_unitario_centavos) ORDER BY b.nome,v.descricao)
+    'excluida',v.excluida,'precisa_monitor',v.precisa_monitor,'preco_unitario_centavos',i.preco_unitario_centavos) ORDER BY b.nome,v.descricao)
     FROM item_agendamento i JOIN variacao v ON v.id=i.variacao_id JOIN brinquedo b ON b.id=v.brinquedo_id
     WHERE i.agendamento_id=a.id), '[]'::jsonb) AS itens FROM agendamento a`;
 async function obter(chave, t) {
@@ -91,7 +91,7 @@ async function salvar(chave, p, origem = "manual") {
       );
       if (ja) {
         exigir(ja.origem === origem, "Use uma nova chave de criação.", 409);
-        return obter(ja.id, t);
+        return origem === "site" ? { id: ja.id } : obter(ja.id, t);
       }
     }
     const inicio = instante(p.inicio),
@@ -123,8 +123,15 @@ async function salvar(chave, p, origem = "manual") {
       const chaveItem = id(i.variacao_id);
       exigir(!vistos.has(chaveItem), "Variação repetida.");
       vistos.add(chaveItem);
-      const v = await estoque.obter(chaveItem, t);
       const quantidade = numero(i.quantidade, "Quantidade", 1);
+      const anterior = antigo?.itens.find(item => item.variacao_id === chaveItem);
+      if (anterior?.excluida) {
+        // A dona ainda pode corrigir contato e valores de uma festa antiga.
+        exigir(+inicio === +new Date(antigo.inicio) && +fim === +new Date(antigo.fim) &&
+          quantidade === anterior.quantidade && (p.status === antigo.status || p.status === "cancelado"),
+          "Este item saiu do estoque. Retire-o antes de alterar o período ou a quantidade.", 409);
+      }
+      const v = anterior?.excluida ? { ...anterior, id: chaveItem } : await estoque.obter(chaveItem, t);
       const item = {
         ...v,
         variacao_id: v.id,
@@ -134,7 +141,7 @@ async function salvar(chave, p, origem = "manual") {
             ? null
             : numero(i.preco_unitario_centavos, "Preço por unidade"),
       };
-      if (p.status !== "cancelado")
+      if (p.status !== "cancelado" && !anterior?.excluida)
         await conferir(item, { inicio, fim }, antigo?.id, t);
       if (v.precisa_monitor) sugestao += quantidade;
       itens.push(item);
@@ -193,18 +200,20 @@ async function salvar(chave, p, origem = "manual") {
       agendamentoId = novo.id;
       novoPedidoDoSite = origem === "site";
     }
-    for (const i of itens) {
-      await linhas(
-        `INSERT INTO item_agendamento(agendamento_id,variacao_id,quantidade,preco_unitario_centavos)
-        VALUES($1,$2,$3,$4) RETURNING variacao_id`,
-        [agendamentoId, i.variacao_id, i.quantidade, i.preco_unitario_centavos],
-        t,
-      );
+    // Um único envio ao PostgreSQL grava todas as linhas da festa.
+    await linhas(
+      `INSERT INTO item_agendamento(agendamento_id,variacao_id,quantidade,preco_unitario_centavos)
+       SELECT $1, item.id, item.qtd, item.preco FROM
+       unnest($2::bigint[], $3::integer[], $4::bigint[]) AS item(id,qtd,preco) RETURNING variacao_id`,
+      [agendamentoId, itens.map(i => i.variacao_id), itens.map(i => i.quantidade), itens.map(i => i.preco_unitario_centavos)], t,
+    );
+    if (novoPedidoDoSite) {
+      await linhas("INSERT INTO aviso_pedido(pedido_id) VALUES($1) RETURNING pedido_id", [agendamentoId], t);
     }
-    return obter(agendamentoId, t);
+    return origem === "site" ? { id: agendamentoId } : obter(agendamentoId, t);
   });
   // Aqui o banco já confirmou a gravação. Reenvios da mesma chave não avisam de novo.
-  if (novoPedidoDoSite) await avisarPedidoDoSite(salvo.id);
+  if (novoPedidoDoSite) despacharAvisos();
   return salvo;
 }
 function situacao(chave, status, versao) {

@@ -11,6 +11,10 @@ router.post("/estoque", async (req, res) =>
 router.put("/estoque/:id", async (req, res) =>
   res.json(await estoque.salvar(req.params.id, req.body)),
 );
+router.delete("/estoque/:id", async (req, res) => {
+  await estoque.excluir(req.params.id, numero(req.body.versao, "Versão", 1));
+  res.sendStatus(204);
+});
 router.get("/agendamentos", async (req, res) =>
   res.json(await agenda.listar(req.query.mes)),
 );

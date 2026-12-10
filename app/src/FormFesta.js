@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import { View, Text } from "react-native";
+import Horario from "./Horario";
+import Endereco, { camposVazios, montarEndereco } from "./Endereco";
 import { randomUUID } from "expo-crypto";
 import { Campo, Botao, Opcoes, Aviso, s } from "./ui";
 import {
@@ -34,6 +36,8 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
       forma: festa?.forma_pagamento || "",
     };
   });
+  const [partes, setPartes] = useState(camposVazios);
+  const [usarOriginal, setUsarOriginal] = useState(Boolean(festa?.endereco));
   const [itens, setItens] = useState(() =>
     Object.fromEntries(
       (festa?.itens || []).map((i) => [i.variacao_id, String(i.quantidade)]),
@@ -50,8 +54,11 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
     );
   }
   const visiveis = estoque.filter(
-    (v) => v.ativa || festa?.itens.some((i) => i.variacao_id === v.id),
+    (v) => (v.ativa && v.qtd_total > v.qtd_manutencao) || festa?.itens.some((i) => i.variacao_id === v.id),
   );
+  for (const item of festa?.itens || []) {
+    if (item.excluida) visiveis.push({ ...item, id: item.variacao_id, ativa: false });
+  }
   const sugestao = visiveis.reduce(
     (n, v) => n + (v.precisa_monitor ? Number(itens[v.id]) || 0 : 0),
     0,
@@ -78,7 +85,7 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
         cliente_nome: dados.nome,
         cliente_telefone: dados.fone,
         cliente_cpf: dados.cpf,
-        endereco: dados.endereco,
+        endereco: usarOriginal ? dados.endereco : montarEndereco(partes),
         inicio: instante(dados.data, dados.hora),
         fim: instante(dados.dataFim, dados.horaFim),
         status: dados.status,
@@ -108,14 +115,15 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
         {campo("nome", "Nome do cliente")}
         {campo("fone", "Telefone com DDD", { keyboardType: "phone-pad" })}
         {campo("cpf", "CPF (opcional)", { keyboardType: "numeric" })}
-        {campo("endereco", "Endereço da festa")}
+        <Endereco dados={partes} alterar={setPartes} original={dados.endereco} usarOriginal={usarOriginal}
+          alternar={setUsarOriginal} editarOriginal={v => set("endereco", v)} />
       </View>
       <View style={s.card}>
         <Text style={s.h2}>Horário de São Paulo</Text>
         {campo("data", "Data de início", { placeholder: "DD/MM/AAAA" })}
-        {campo("hora", "Início", { placeholder: "HH:mm" })}
+        <Horario label="Início" value={dados.hora} set={v => set("hora", v)} />
         {campo("dataFim", "Data de término", { placeholder: "DD/MM/AAAA" })}
-        {campo("horaFim", "Término", { placeholder: "HH:mm" })}
+        <Horario label="Término" value={dados.horaFim} set={v => set("horaFim", v)} />
         <Opcoes
           label="Situação"
           value={dados.status}
@@ -131,7 +139,7 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
         <Text style={s.h2}>Brinquedos e quantidades</Text>
         {visiveis.length === 0 && (
           <Text style={s.muted}>
-            Cadastre primeiro uma variação em Estoque.
+            Abra Estoque e informe quantas unidades estão em operação.
           </Text>
         )}
         {visiveis.map((v) => (

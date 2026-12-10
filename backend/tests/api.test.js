@@ -55,7 +55,7 @@ test("API de gestão com PostgreSQL", async (t) => {
   const estoque = "/api/estoque",
     agenda = "/api/agendamentos";
   const modelo = {
-    nome: "Barraca",
+    nome: "Barraca de teste",
     descricao: "Pipoca",
     categoria: "barraca",
     ativa: true,
@@ -96,6 +96,16 @@ test("API de gestão com PostgreSQL", async (t) => {
     },
   );
   await t.test("cadastro e validação das variações", async () => {
+    const catalogo = await ok("GET", estoque);
+    assert.equal(catalogo.length, 31);
+    assert.ok(catalogo.every(item => item.qtd_total === 0));
+    const futebol = catalogo.find(item => item.descricao === "8 × 4 m");
+    await ok("PUT", estoque + "/" + futebol.id, { ...futebol, descricao: "8 x 4 metros", qtd_total: 3, qtd_manutencao: 1 });
+    await require("../migrations/008-importar-catalogo").up({ context: banco });
+    const reaplicado = await ok("GET", estoque);
+    assert.equal(reaplicado.length, 31);
+    assert.equal(reaplicado.find(v => v.id === futebol.id).qtd_manutencao, 1);
+    assert.equal(reaplicado.find(v => v.id === futebol.id).qtd_total, 3);
     v = await ok("POST", estoque, modelo);
     outro = await ok("POST", estoque, {
       ...modelo,
@@ -111,7 +121,7 @@ test("API de gestão com PostgreSQL", async (t) => {
         .status,
       400,
     );
-    assert.equal((await ok("GET", estoque)).length, 2);
+    assert.equal((await ok("GET", estoque)).length, 33);
   });
   await t.test("lista privada de pendentes atravessa meses e acompanha as decisões", async () => {
     const rota = "/api/pendentes";
@@ -311,12 +321,24 @@ test("API de gestão com PostgreSQL", async (t) => {
           "2020-02-01T14:00:00-03:00",
         ),
       );
-      await ok("PUT", estoque + "/" + livre.id, { ...livre, ativa: false });
+      livre = await ok("PUT", estoque + "/" + livre.id, { ...livre, ativa: false });
       assert.equal(
         (await ok("GET", agenda + "/" + a.id)).itens[0].descricao,
         "Crepe",
       );
       assert.equal((await req("POST", agenda, festa(livre.id))).status, 409);
+      assert.equal((await req("DELETE", estoque + "/" + v.id, { versao: v.versao })).status, 409);
+      assert.equal((await req("DELETE", estoque + "/" + livre.id, { versao: livre.versao + 99 })).status, 409);
+      await ok("DELETE", estoque + "/" + livre.id, { versao: livre.versao });
+      assert.ok(!(await ok("GET", estoque)).some(i => i.id === livre.id));
+      assert.equal((await ok("GET", agenda + "/" + a.id)).itens[0].variacao_id, livre.id);
+      const historico = await ok("PUT", agenda + "/" + a.id, { ...a, observacoes: "Contato corrigido" });
+      assert.equal(historico.itens[0].variacao_id, livre.id);
+      assert.equal((await req("PUT", agenda + "/" + a.id, {
+        ...historico, inicio: "2190-07-01T12:00:00-03:00", fim: "2190-07-01T14:00:00-03:00",
+      })).status, 409);
+      const nova = await ok("POST", estoque, { ...modelo, descricao: "Crepe", qtd_total: 0 });
+      assert.notEqual(nova.id, livre.id);
     },
   );
   await t.test("pedidos do site entram na agenda e disputam estoque só na confirmação", async (t) => {
@@ -324,6 +346,10 @@ test("API de gestão com PostgreSQL", async (t) => {
     await ok("PUT", "/api/notificacoes/aparelho", { expoPushToken });
     const encaminhar = globalThis.fetch;
     const avisos = [];
+    const { despacharAvisos } = require("../services/notificacoes");
+    let liberarExpo, sinalizarExpo;
+    const expoPendente = new Promise(resolve => { liberarExpo = resolve; });
+    const entrouNoExpo = new Promise(resolve => { sinalizarExpo = resolve; });
     t.mock.method(globalThis, "fetch", async (url, opcoes) => {
       if (String(url) !== "https://exp.host/--/api/v2/push/send") return encaminhar(url, opcoes);
       const [aviso] = JSON.parse(opcoes.body);
@@ -332,6 +358,10 @@ test("API de gestão com PostgreSQL", async (t) => {
         "SELECT variacao_id FROM item_agendamento WHERE agendamento_id=$1", [aviso.data.pedidoId],
       );
       avisos.push({ aviso, itensGravados });
+      if (avisos.length === 1) {
+        sinalizarExpo();
+        await expoPendente;
+      }
       if (avisos.length === 2) return new Response(null, { status: 503 });
       return Response.json({ data: [{ status: "ok", id: "ticket-de-teste" }] });
     });
@@ -384,7 +414,21 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal(avisos.length, 0);
 
     // Reenvio concorrente da mesma chave de criação após uma falha de rede.
-    const repetidos = await Promise.all([ponte("POST", p), ponte("POST", p)]);
+    const respostas = Promise.all([ponte("POST", p), ponte("POST", p)]);
+    // Um push parado no Expo não pode segurar a confirmação HTTP ao cliente.
+    const limite = setTimeout(liberarExpo, 3000);
+    let prazoVencido = false;
+    const vigia = setTimeout(() => { prazoVencido = true; }, 2900);
+    let repetidos;
+    try {
+      [repetidos] = await Promise.all([respostas, entrouNoExpo]);
+      assert.equal(prazoVencido, false, "O HTTP esperou o Expo");
+    } finally {
+      clearTimeout(limite);
+      clearTimeout(vigia);
+      liberarExpo();
+    }
+    await despacharAvisos();
     for (const r of repetidos) {
       assert.equal(r.status, 202);
       assert.deepEqual(await r.json(), { mensagem: "Pedido recebido para análise." });
@@ -405,9 +449,16 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal(primeiro.itens[0].preco_unitario_centavos, null);
 
     assert.equal((await enviar({ ...p, chave_criacao: randomUUID() })).status, 202);
+    await despacharAvisos();
+    const [retentar] = await linhas("SELECT * FROM aviso_pedido");
+    assert.equal(retentar.tentativas, 1);
     const pendentes = await doDia();
     assert.equal(avisos.length, 2, "O segundo pedido foi salvo apesar do HTTP 503 do Expo.");
     assert.equal(pendentes.length, 2);
+    await linhas("UPDATE aviso_pedido SET proxima_tentativa=now() RETURNING pedido_id");
+    await despacharAvisos();
+    assert.equal(avisos.length, 3);
+    assert.equal((await linhas("SELECT * FROM aviso_pedido")).length, 0);
     const resultados = await Promise.all(pendentes.map((a) =>
       req("PATCH", agenda + "/" + a.id + "/status", { status: "confirmado", versao: a.versao })
     ));
@@ -420,7 +471,7 @@ test("API de gestão com PostgreSQL", async (t) => {
       status: "cancelado", versao: restante.versao,
     });
     assert.equal(recusado.status, "cancelado");
-    assert.equal(avisos.length, 2, "Pedidos bloqueados e decisões da dona não geram aviso de criação.");
+    assert.equal(avisos.length, 3, "Pedidos bloqueados e decisões da dona não geram aviso de criação.");
 
     for (let i = 0; i < 10; i++) {
       assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.11")).status, 202);

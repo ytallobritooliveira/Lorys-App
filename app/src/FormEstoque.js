@@ -3,7 +3,8 @@ import { View, Text } from "react-native";
 import { Campo, Botao, Opcoes, Aviso, s } from "./ui";
 import { inteiro, centavos, editarValor } from "./tempo";
 
-export default function FormEstoque({ item, salvar, voltar }) {
+export default function FormEstoque({ item, salvar, excluir, voltar }) {
+  const [confirmarExclusao, setConfirmarExclusao] = useState(false);
   const [p, setP] = useState(() => ({
     nome: item?.nome || "",
     descricao: item?.descricao || "",
@@ -97,6 +98,29 @@ export default function FormEstoque({ item, salvar, voltar }) {
         disabled={busy}
         onPress={enviar}
       />
+      {item && !confirmarExclusao && (
+        <Botao text="Excluir do estoque" danger disabled={busy} onPress={() => setConfirmarExclusao(true)} />
+      )}
+      {confirmarExclusao && (
+        <View style={s.card}>
+          <Text style={s.label}>Excluir {item.nome} · {item.descricao} do estoque?</Text>
+          <Text style={s.text}>Esta variação sai das novas locações. As festas anteriores mantêm o histórico.</Text>
+          <Botao text="Manter item" disabled={busy} onPress={() => setConfirmarExclusao(false)} />
+          <Botao text="Sim, excluir item" danger disabled={busy} onPress={async () => {
+            if (busy) return;
+            setBusy(true);
+            setErro("");
+            try {
+              await excluir();
+            } catch (e) {
+              setErro(e.message);
+              setConfirmarExclusao(false);
+            } finally {
+              setBusy(false);
+            }
+          }} />
+        </View>
+      )}
       <Botao text="Voltar" onPress={voltar} disabled={busy} />
     </>
   );

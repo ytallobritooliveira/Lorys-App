@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, Pressable } from "react-native";
-import { s, Botao, Situacao, cor } from "./ui";
+import { s, Botao, Situacao, cor, coresSituacao } from "./ui";
 import { civil, diasMes, diasDaFesta, trocarMes, dataBR, reais } from "./tempo";
 
 export function Agenda({ dia, setDia, festas, nova, abrir }) {
@@ -51,48 +51,48 @@ export function Agenda({ dia, setDia, festas, nova, abrir }) {
           <View key={i} style={{ flexDirection: "row", gap: 3 }}>
             {grupo.map((d, j) => {
               if (!d) return <View key={j} style={{ flex: 1 }} />;
-              const ocupado = festas.some(
-                (a) => a.status !== "cancelado" && diasDaFesta(a, d),
+              const noDia = festas.filter((a) => a.status !== "cancelado" && diasDaFesta(a, d));
+              const estados = ["confirmado", "pendente"].filter((status) =>
+                noDia.some((a) => a.status === status),
               );
+              const selecionado = d === dia;
               return (
                 <Pressable
                   key={j}
                   accessibilityRole="button"
-                  accessibilityLabel={
-                    dataBR(d) + (ocupado ? ", com festa" : "")
-                  }
+                  accessibilityState={{ selected: selecionado }}
+                  accessibilityLabel={[dataBR(d), ...estados].join(", ")}
                   onPress={() => setDia(d)}
                   style={{
                     flex: 1,
                     alignItems: "center",
                     paddingVertical: 7,
                     borderRadius: 10,
-                    backgroundColor:
-                      d === dia ? cor.blue : ocupado ? "#fce3ec" : "#f6f7fa",
+                    backgroundColor: estados.length === 1 ? coresSituacao[estados[0]].fundo : "#f6f7fa",
+                    borderWidth: 2,
+                    borderColor: selecionado ? cor.blue : "transparent",
+                    minHeight: 44,
                   }}
                 >
                   <Text
                     style={{
-                      color: d === dia ? "white" : cor.ink,
-                      fontWeight: ocupado ? "800" : "500",
+                      color: cor.ink,
+                      fontWeight: estados.length || selecionado ? "800" : "500",
                     }}
                   >
                     {Number(d.slice(-2))}
                   </Text>
-                  <Text
-                    style={{
-                      color: d === dia ? "white" : cor.pink,
-                      fontSize: 9,
-                      height: 12,
-                    }}
-                  >
-                    {ocupado ? "●" : " "}
-                  </Text>
+                  <View style={{ flexDirection: "row", gap: 3, height: 7 }}>
+                    {estados.map((status) => <View key={status} style={{
+                      width: 8, height: 6, borderRadius: 3, backgroundColor: coresSituacao[status].marca,
+                    }} />)}
+                  </View>
                 </Pressable>
               );
             })}
           </View>
         ))}
+        <View style={s.row}><Situacao status="confirmado" /><Situacao status="pendente" /></View>
       </View>
       <Text style={s.h2}>Festas de {dataBR(dia)}</Text>
       {!turno.length && <Text style={s.muted}>Nenhuma festa neste dia.</Text>}
@@ -102,7 +102,7 @@ export function Agenda({ dia, setDia, festas, nova, abrir }) {
           accessibilityLabel={"Abrir " + a.cliente_nome}
           key={a.id}
           onPress={() => abrir(a.id)}
-          style={s.card}
+          style={[s.card, { borderLeftWidth: 4, borderLeftColor: coresSituacao[a.status].marca }]}
         >
           <View style={s.between}>
             <Text style={[s.label, { color: cor.blue }]}>
