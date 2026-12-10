@@ -109,7 +109,7 @@ async function main() {
       ip +
       ":3000 · Abra o Expo Go no Android e leia o QR.",
   );
-  const servindo = rodar("index.js", [], back, {
+  const servindo = rodar("prever-site.js", ["--com-app"], back, {
     ...process.env,
     PORT: "3000",
   });

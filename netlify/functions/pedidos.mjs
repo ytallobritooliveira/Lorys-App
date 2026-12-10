@@ -4,7 +4,11 @@ const resposta = (dados, status, extras = {}) => Response.json(dados, {
 });
 
 export default async function pedidos(req, contexto) {
+  return encaminhar(req, contexto, false);
+}
+export async function encaminhar(req, contexto, calendario) {
   const post = req.method === "POST";
+  if (calendario && req.method !== "GET") return resposta({ erro: "Use GET." }, 405, { Allow: "GET" });
   if (!post && req.method !== "GET") {
     return resposta({ erro: "Método indisponível." }, 405, { Allow: "GET, POST" });
   }
@@ -16,7 +20,7 @@ export default async function pedidos(req, contexto) {
   if (!/^[a-f0-9]{64}$/i.test(chave)) {
     return resposta({ erro: "Os pedidos estão temporariamente indisponíveis." }, 503);
   }
-  const headers = { "X-API-Key": chave };
+  const headers = calendario ? {} : { "X-API-Key": chave };
   let body;
   if (post) {
     if (req.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") {
@@ -34,7 +38,9 @@ export default async function pedidos(req, contexto) {
   }
   const base = process.env.LORYS_API_URL || "https://lorys-app.onrender.com";
   try {
-    const r = await fetch(new URL(post ? "/pedidos" : "/pedidos/catalogo", base), {
+    const destino = new URL(calendario ? "/disponibilidade" : post ? "/pedidos" : "/pedidos/catalogo", base);
+    if (calendario) destino.search = new URL(req.url).search;
+    const r = await fetch(destino, {
       method: req.method, headers, body, redirect: "error", signal: AbortSignal.timeout(45_000),
     });
     if (r.status === 401 || r.status === 403 || r.status >= 500) {

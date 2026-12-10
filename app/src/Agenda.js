@@ -1,9 +1,10 @@
 import React from "react";
 import { View, Text, Pressable } from "react-native";
 import { s, Botao, Situacao, cor, coresSituacao } from "./ui";
+import { Mensagens, Checklist } from "./Operacao";
 import { civil, diasMes, diasDaFesta, trocarMes, dataBR, reais } from "./tempo";
 
-export function Agenda({ dia, setDia, festas, nova, abrir }) {
+export function Agenda({ dia, setDia, festas, nova, abrir, roteiro }) {
   const mes = dia.slice(0, 7),
     dias = diasMes(mes);
   const turno = festas.filter((a) => diasDaFesta(a, dia));
@@ -94,7 +95,8 @@ export function Agenda({ dia, setDia, festas, nova, abrir }) {
         ))}
         <View style={s.row}><Situacao status="confirmado" /><Situacao status="pendente" /></View>
       </View>
-      <Text style={s.h2}>Festas de {dataBR(dia)}</Text>
+      <View style={s.between}><Text style={[s.h2, { flex: 1 }]}>Festas de {dataBR(dia)}</Text>
+        <Botao text="Roteiro do dia" onPress={roteiro} /></View>
       {!turno.length && <Text style={s.muted}>Nenhuma festa neste dia.</Text>}
       {turno.map((a) => (
         <Pressable
@@ -124,7 +126,7 @@ export function Agenda({ dia, setDia, festas, nova, abrir }) {
     </>
   );
 }
-export function Detalhe({ a, editar, situacao, excluir, voltar, busy }) {
+export function Detalhe({ a, editar, situacao, excluir, voltar, busy, api }) {
   const [pedir, setPedir] = React.useState(false);
   return (
     <>
@@ -185,6 +187,8 @@ export function Detalhe({ a, editar, situacao, excluir, voltar, busy }) {
           disabled={busy}
         />
       </View>
+      <Mensagens festa={a} />
+      {api && <Checklist api={api} festaId={a.id} />}
       {pedir && (
         <View style={s.card}>
           <Text style={s.text}>

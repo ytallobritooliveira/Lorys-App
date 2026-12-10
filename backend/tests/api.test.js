@@ -487,6 +487,66 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal(resposta.status, 429);
     assert.equal((await doDia()).length, 2);
   });
+  await t.test("calendário público considera a cesta, quantidade, manutenção, virada e folga de duas horas", async () => {
+    const modeloA = await ok("POST", estoque, { ...modelo, descricao: "Calendário", qtd_total: 3, qtd_manutencao: 1 });
+    const a = await ok("POST", agenda, festa(modeloA.id, "2172-02-28T23:00:00-03:00", "2172-02-29T01:00:00-03:00"));
+    await ok("POST", agenda, { ...festa(modeloA.id, "2172-02-29T03:00:00-03:00", "2172-02-29T05:00:00-03:00"), status: "pendente" });
+    const consulta = async (alteracoes = {}) => {
+      const p = new URLSearchParams({
+        mes: "2172-02", dia: "2172-02-29", inicio: "02:59", fim: "04:59",
+        itens: modeloA.id + ":2", ...alteracoes,
+      });
+      return req("GET", "/disponibilidade?" + p, undefined, null);
+    };
+    const r = await consulta();
+    assert.equal(r.status, 200);
+    assert.equal(r.body.dias.length, 29);
+    assert.deepEqual(r.body.dias[28], { dia: "2172-02-29", livre: false });
+    assert.deepEqual(Object.keys(r.body.horarios[0]).sort(), ["diaFim", "fim", "inicio", "livre"]);
+    assert.equal(r.body.horarios.length, 24);
+    assert.ok(!JSON.stringify(r.body).includes(a.cliente_nome));
+    assert.equal((await consulta({ itens: modeloA.id + ":1" })).body.dias[28].livre, true);
+    assert.equal((await consulta({ inicio: "03:00" })).body.dias[28].livre, true);
+    assert.equal((await consulta({ inicio: "23:00", fim: "01:00", dias: "1" })).body.dias[27].livre, false);
+    assert.equal((await consulta({ itens: modeloA.id + ":1," + outro.id + ":3" })).body.dias[28].livre, false);
+    await ok("POST", agenda, festa(outro.id, "2172-02-29T08:00:00-03:00", "2172-02-29T09:00:00-03:00"));
+    assert.equal((await consulta({ itens: outro.id + ":2", inicio: "18:00", fim: "19:00" })).body.dias[28].livre, false);
+    assert.equal((await consulta({ itens: "999999999:1" })).body.dias[0].livre, false);
+    assert.equal((await consulta({ dia: "2172-02-30" })).status, 400);
+    assert.equal((await consulta({ itens: modeloA.id + ":0" })).status, 400);
+    assert.equal((await consulta({ inicio: "11:00", fim: "10:00" })).status, 400);
+    assert.ok((await consulta({ dia: "2020-02-29", mes: "2020-02" })).body.dias.every(d => !d.livre));
+    const { default: pelaNetlify } = await import("../../netlify/functions/disponibilidade.mjs");
+    const url = "https://lorysbrinquedos.com.br/.netlify/functions/disponibilidade?mes=2172-02&inicio=03:00&fim=04:00&itens=" + modeloA.id + ":2";
+    assert.equal((await (await pelaNetlify(new Request(url), {})).json()).dias[28].livre, true);
+    assert.equal((await pelaNetlify(new Request(url, { method: "POST" }), {})).status, 405);
+  });
+  await t.test("roteiro confirmado por dia de São Paulo e checklist particular por festa", async () => {
+    const item = await ok("POST", estoque, { ...modelo, nome: "Futebol de sabão", descricao: "Operação", categoria: "inflavel" });
+    const primeira = await ok("POST", agenda, festa(item.id, "2172-03-31T20:00:00-03:00", "2172-04-01T00:00:00-03:00"));
+    const segunda = await ok("POST", agenda, festa(item.id, "2172-04-01T09:00:00-03:00", "2172-04-01T11:00:00-03:00"));
+    await ok("POST", agenda, { ...festa(item.id, "2172-04-01T12:00:00-03:00", "2172-04-01T12:30:00-03:00"), status: "cancelado" });
+    await ok("POST", agenda, { ...festa(item.id, "2172-04-01T15:00:00-03:00", "2172-04-01T16:00:00-03:00"), status: "pendente" });
+    const roteiro = "/api/roteiro?dia=2172-04-01";
+    assert.equal((await req("GET", roteiro, undefined, null)).status, 401);
+    assert.deepEqual((await ok("GET", roteiro)).map(p => [p.tipo, p.festa_id]), [
+      ["retirada", primeira.id], ["entrega", segunda.id], ["retirada", segunda.id],
+    ]);
+    assert.equal((await req("GET", "/api/roteiro?dia=2172-02-30")).status, 400);
+    const check = agenda + "/" + primeira.id + "/checklist";
+    assert.equal((await req("GET", check, undefined, null)).status, 401);
+    const tarefas = await ok("GET", check);
+    for (const chave of ["motor","extensao","lona","sabao","monitores-1"]) assert.ok(tarefas.some(t => t.chave === chave && !t.feito));
+    await Promise.all(["motor","sabao"].map(chave => ok("PUT", check + "/" + chave, { feito: true })));
+    await ok("PUT", check + "/motor", { feito: true });
+    assert.equal((await ok("GET", check)).filter(t => t.feito).length, 2);
+    assert.ok((await ok("GET", agenda + "/" + segunda.id + "/checklist")).every(t => !t.feito));
+    await ok("PUT", check + "/motor", { feito: false });
+    for (let i=0;i<2;i++) await ok("POST", check, { descricao: "Fita para a lona" });
+    assert.equal((await ok("GET", check)).filter(t => t.extra).length, 1);
+    assert.equal((await req("PUT", check + "/desconhecida", { feito: true })).status, 409);
+    assert.equal((await req("PUT", check + "/lona", { feito: "true" })).status, 400);
+  });
   await t.test("mudança da versão de login invalida o token", async () => {
     await linhas("UPDATE usuario SET versao_login=versao_login+1 RETURNING id");
     assert.equal((await req("GET", estoque)).status, 401);

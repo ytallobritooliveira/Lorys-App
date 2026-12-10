@@ -16,7 +16,7 @@ const {
 const consulta = `SELECT a.*,
   COALESCE((SELECT jsonb_agg(jsonb_build_object(
     'variacao_id',v.id::text,'quantidade',i.quantidade,'nome',b.nome,'descricao',v.descricao,
-    'excluida',v.excluida,'precisa_monitor',v.precisa_monitor,'preco_unitario_centavos',i.preco_unitario_centavos) ORDER BY b.nome,v.descricao)
+    'categoria',v.categoria,'excluida',v.excluida,'precisa_monitor',v.precisa_monitor,'preco_unitario_centavos',i.preco_unitario_centavos) ORDER BY b.nome,v.descricao)
     FROM item_agendamento i JOIN variacao v ON v.id=i.variacao_id JOIN brinquedo b ON b.id=v.brinquedo_id
     WHERE i.agendamento_id=a.id), '[]'::jsonb) AS itens FROM agendamento a`;
 async function obter(chave, t) {

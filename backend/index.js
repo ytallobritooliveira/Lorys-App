@@ -32,6 +32,10 @@ app.post(
   }),
   login,
 );
+app.get("/disponibilidade", rateLimit({
+  windowMs: 60_000, limit: 240, keyGenerator: () => "calendario-publico",
+  message: { erro: "Muitas consultas. Tente novamente em um minuto." },
+}), async (req, res) => res.json(await require("./services/calendarioPublico").consultar(req.query)));
 app.use("/pedidos", require("./routes/pedidos"));
 app.use("/api", autenticar, rotas);
 app.use((req, res) => res.status(404).json({ erro: "Rota não encontrada." }));

@@ -1,4 +1,6 @@
 """Teste no navegador. Requer Python, playwright e 'playwright install chromium'."""
+import calendar
+from urllib.parse import urlparse, parse_qs
 import os
 import threading
 import unittest
@@ -37,6 +39,7 @@ class Formulario(unittest.TestCase):
         self.pedidos = []
         self.respostas = [202]
         self.page.route("**/.netlify/functions/pedidos", self.ponte)
+        self.page.route("**/.netlify/functions/disponibilidade?**", self.calendario)
         self.page.goto(f"http://127.0.0.1:{self.servidor.server_port}/")
 
     def ponte(self, route):
@@ -44,6 +47,36 @@ class Formulario(unittest.TestCase):
             return route.fulfill(json=[{"id": "3", "nome": "Futebol de sabão", "descricao": "8 × 4 m"}])
         self.pedidos.append(route.request.post_data_json)
         route.fulfill(status=self.respostas.pop(0), json={"mensagem": "Recebido", "erro": "Tente de novo"})
+
+    def calendario(self, route):
+        q = parse_qs(urlparse(route.request.url).query)
+        mes = q["mes"][0]
+        ano, numero_mes = map(int, mes.split("-"))
+        quantidade = calendar.monthrange(ano, numero_mes)[1]
+        dias = [{"dia": f"{mes}-{n:02}", "livre": n != 17 or q["inicio"][0] == "16:00"} for n in range(1, quantidade + 1)]
+        horarios = [{"inicio": "16:00", "fim": "20:00", "diaFim": q["dia"][0], "livre": True}] if "dia" in q else []
+        route.fulfill(json={"dias": dias, "horarios": horarios})
+
+    def test_horario_ocupado_bloqueia_e_alternativa_libera(self):
+        self.page.get_by_role("link", name="Consultar datas de Futebol de sabão · 8 × 4 m").click()
+        expect(self.page.locator("#linhas-pedido select")).to_have_value("3")
+        self.campo("dia").fill("2090-12-17")
+        expect(self.page.locator("#resumo-cal")).to_contain_text("Ocupado nesse intervalo")
+        expect(self.page.locator("#enviar-pedido")).to_be_disabled()
+        expect(self.page.get_by_role("button", name="17/12/2090, ocupado")).to_be_visible()
+        self.page.locator("#cal-horarios").select_option("16:00")
+        expect(self.page.locator("#enviar-pedido")).to_be_enabled()
+        expect(self.campo("inicio")).to_have_value("16:00")
+        expect(self.campo("fim")).to_have_value("20:00")
+        self.page.get_by_role("button", name="Próximo mês").click()
+        self.page.get_by_role("button", name="01/01/2091, disponível").click()
+        expect(self.campo("dia")).to_have_value("2091-01-01")
+        expect(self.page.locator("#enviar-pedido")).to_be_enabled()
+        self.page.route("**/.netlify/functions/disponibilidade?**", lambda r: r.fulfill(status=503))
+        self.page.locator("#linhas-pedido input").fill("2")
+        expect(self.page.locator("#cal-repetir")).to_be_visible()
+        expect(self.page.locator("#enviar-pedido")).to_be_disabled()
+        self.assertEqual(self.pedidos, [])
 
     def campo(self, nome):
         return self.page.locator(f'[name="{nome}"]')

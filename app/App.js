@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { Roteiro } from "./src/Operacao";
 import { Agenda, Detalhe } from "./src/Agenda";
 import FormFesta from "./src/FormFesta";
 import FormEstoque from "./src/FormEstoque";
@@ -315,10 +316,12 @@ function Gestao() {
             dia={dia}
             setDia={setDia}
             festas={festas}
+            roteiro={() => ir("roteiro")}
             nova={() => ir("formFesta")}
             abrir={abrir}
           />
         )}
+        {rota.nome === "roteiro" && <Roteiro api={api} dia={dia} setDia={setDia} ciclo={ciclo} abrir={abrir} voltar={() => ir("agenda")} />}
         {emPendentes && (
           <Pendentes api={api} pedidos={pendentes} ocupado={busy || carga} recarregar={atualizar}
             decidir={acao} retorno={retornoPedido} />
@@ -367,6 +370,7 @@ function Gestao() {
           <Detalhe
             key={rota.registro.id}
             a={rota.registro}
+            api={api}
             editar={() => ir("formFesta", rota.registro)}
             situacao={acao}
             excluir={() => acao(null)}

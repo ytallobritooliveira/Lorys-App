@@ -10,6 +10,7 @@
   <script defer src="script.js"></script>
   <script defer src="endereco.js"></script>
   <script defer src="horario.js"></script>
+  <script defer src="calendario.js"></script>
   <script defer src="pedido.js"></script>
 </head>
 <body>
@@ -189,6 +190,11 @@
       <form id="pedido-festa" method="post" action="/.netlify/functions/pedidos">
         <fieldset id="dados-pedido">
           <legend class="sr">Solicitação de orçamento</legend>
+          <fieldset class="bloco" id="pedido-itens"><legend>O que você quer alugar?</legend>
+            <p id="estado-catalogo" role="status"></p><div id="linhas-pedido"></div>
+            <button type="button" class="botao secundario" id="tentar-catalogo" hidden>Tentar carregar de novo</button>
+            <button type="button" class="botao secundario" id="mais-item" disabled>+ Adicionar outro item</button>
+          </fieldset>
           <fieldset class="bloco"><legend>Quando é a festa?</legend>
             <label>Dia da festa<input id="pedido-dia" type="date" name="dia" required></label>
             <div class="dupla">
@@ -198,6 +204,17 @@
             <label class="marcar"><input type="checkbox" name="outro_dia"> A festa termina em outro dia</label>
             <label id="rotulo-dia-fim" hidden>Dia do término<input type="date" name="dia_fim" disabled></label>
             <small>Horário de São Paulo.</small>
+            <section class="cal-publico" aria-labelledby="titulo-disponibilidade">
+              <h3 id="titulo-disponibilidade">Disponibilidade para a sua festa</h3>
+              <p id="resumo-cal" role="status">Escolha os brinquedos e as quantidades para ver as datas.</p>
+              <div class="cal-nav"><button type="button" id="cal-anterior" aria-label="Mês anterior">‹</button>
+                <strong id="cal-mes"></strong><button type="button" id="cal-proximo" aria-label="Próximo mês">›</button></div>
+              <div class="cal-grade" aria-hidden="true"><b>D</b><b>S</b><b>T</b><b>Q</b><b>Q</b><b>S</b><b>S</b></div>
+              <div class="cal-grade" id="cal-dias"></div>
+              <div class="cal-legenda"><span>Disponível</span><span>Ocupado</span></div>
+              <label id="rotulo-horarios" hidden>Horários para a mesma duração<select id="cal-horarios"></select></label>
+              <button type="button" class="botao secundario" id="cal-repetir" hidden>Consultar novamente</button>
+            </section>
           </fieldset>
           <fieldset class="bloco"><legend>Onde vamos montar?</legend>
             <label>CEP (opcional)<input name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000"></label>
@@ -208,11 +225,6 @@
             <label>Bairro<input name="bairro" maxlength="60"></label>
             <div class="dupla"><label>Cidade<input name="localidade" autocomplete="address-level2" required maxlength="60"></label>
             <label>UF<input name="uf" autocomplete="address-level1" required minlength="2" maxlength="2" placeholder="SP"></label></div>
-          </fieldset>
-          <fieldset class="bloco" id="pedido-itens"><legend>O que você quer alugar?</legend>
-            <p id="estado-catalogo" role="status"></p><div id="linhas-pedido"></div>
-            <button type="button" class="botao secundario" id="tentar-catalogo" hidden>Tentar carregar de novo</button>
-            <button type="button" class="botao secundario" id="mais-item" disabled>+ Adicionar outro item</button>
           </fieldset>
           <fieldset class="bloco"><legend>Seu contato</legend>
             <div class="dupla"><label>Nome<input name="cliente_nome" autocomplete="name" required maxlength="150"></label>

@@ -13,6 +13,8 @@
     let carregando = false;
     let enviando = false;
     let anterior;
+    let modeloDoCatalogo = "";
+    const calendario = prepararCalendario(form);
 
     function atualizarEscolhas() {
         const seletores = Array.from(linhas.querySelectorAll("select"));
@@ -24,7 +26,7 @@
         }
         for (const botao of linhas.querySelectorAll("button")) botao.hidden = seletores.length === 1;
         adicionar.disabled = seletores.length >= Math.min(opcoes.length, 200);
-        enviar.disabled = seletores.length === 0;
+        calendario.atualizar();
     }
 
     function adicionarLinha(focar = false) {
@@ -46,6 +48,46 @@
         linhas.append(linha);
         atualizarEscolhas();
         if (focar) seletor.focus();
+        return seletor;
+    }
+
+    // O catálogo de fotos usa títulos comerciais. No estoque, família e tamanho são campos separados.
+    function chaveModelo(nome) {
+        return normalizar(nome).replace(/\b(de|padrao)\b/g, "").replace(/metros?\b/g, "m")
+            .replace(/[^a-z0-9]/g, "").replace(/(\d)m$/, "$1")
+            .replace(/^mesapebolim/, "pebolim").replace(/^pingpong/, "pinguepongue");
+    }
+    function escolherDoCatalogo() {
+        if (!modeloDoCatalogo) return;
+        const titulo = modeloDoCatalogo;
+        modeloDoCatalogo = "";
+        const alvo = chaveModelo(titulo);
+        const modelos = opcoes.filter(v => chaveModelo(v.nome + " " + v.descricao) === alvo || chaveModelo(v.nome) === alvo);
+        if (modelos.length !== 1) {
+            estadoCatalogo.textContent = modelos.length ? "Escolha a variação de " + titulo + "." :
+                titulo + " está fora da seleção de locação no momento. Confira os modelos disponíveis abaixo.";
+            return;
+        }
+        const seletores = [...linhas.querySelectorAll("select")];
+        const id = String(modelos[0].id);
+        const seletor = seletores.find(s => s.value === id) || seletores.find(s => !s.value) || adicionarLinha();
+        seletor.value = id;
+        atualizarEscolhas();
+        estadoCatalogo.textContent = "";
+    }
+    for (const card of document.querySelectorAll("#catalogoGrid .produto")) {
+        const titulo = card.querySelector("h3").textContent;
+        const link = document.createElement("a");
+        link.href = "#pedido-itens";
+        link.textContent = "Consultar datas";
+        link.className = "datas-produto";
+        link.setAttribute("aria-label", "Consultar datas de " + titulo);
+        link.onclick = () => {
+            modeloDoCatalogo = titulo;
+            if (opcoes.length) escolherDoCatalogo();
+            else carregarCatalogo();
+        };
+        card.querySelector("div").append(link);
     }
 
     async function carregarCatalogo() {
@@ -62,6 +104,7 @@
             if (opcoes.length) {
                 estadoCatalogo.textContent = "";
                 adicionarLinha();
+                escolherDoCatalogo();
             } else {
                 estadoCatalogo.textContent = "Nenhum item disponível para solicitar no momento.";
                 tentar.hidden = false;
@@ -130,11 +173,19 @@
     }
     campos.dia.addEventListener("input", ajustarDatas);
     campos.outro_dia.addEventListener("change", ajustarDatas);
+    form.addEventListener("input", (e) => {
+        if (e.target.closest("#linhas-pedido") || ["dia", "dia_fim", "inicio", "fim", "outro_dia"].includes(e.target.name)) {
+            calendario.atualizar(e.target.name === "dia");
+        }
+    });
+    form.addEventListener("change", (e) => {
+        if (["dia", "dia_fim", "inicio", "fim", "outro_dia"].includes(e.target.name)) calendario.atualizar(e.target.name === "dia");
+    });
     ajustarDatas();
 
     form.addEventListener("submit", async (evento) => {
         evento.preventDefault();
-        if (enviando || !opcoes.length) return;
+        if (enviando || !opcoes.length || !calendario.podeEnviar()) return;
         const dia = campos.dia.value;
         const diaFim = campos.outro_dia.checked ? campos.dia_fim.value : dia;
         const inicio = dia + "T" + campos.inicio.value + ":00-03:00";
@@ -184,6 +235,7 @@
             const retorno = await r.json();
             if (r.status !== 202) {
                 estado.dataset.erro = "sim";
+                if (r.status === 409) calendario.atualizar(false, true);
                 estado.textContent = retorno.erro || "O pedido não foi confirmado pelo site. Tente novamente.";
                 return;
             }

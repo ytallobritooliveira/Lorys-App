@@ -13,7 +13,7 @@ function mostrarCatalogo() {
     const termo = normalizar(busca.value);
     const encontrados = produtos.filter((card) =>
         (categoria === "Todos" || card.dataset.grupo === categoria) &&
-        normalizar(card.textContent + " " + card.dataset.grupo).includes(termo));
+        normalizar([card.querySelector("h3").textContent, card.querySelector("p").textContent, card.dataset.grupo].join(" ")).includes(termo));
     const limite = termo || categoria !== "Todos" || expandido ? encontrados.length : 8;
     const visiveis = new Set(encontrados.slice(0, limite));
     for (const card of produtos) card.hidden = !visiveis.has(card);

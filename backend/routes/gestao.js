@@ -1,8 +1,17 @@
 const express = require("express");
+const operacao = require("../services/operacao");
 const agenda = require("../services/agenda");
 const estoque = require("../services/estoque");
 const { numero, texto, exigir, linhas } = require("../services/dados");
 const router = express.Router();
+
+router.get("/roteiro", async (req, res) => res.json(await operacao.roteiro(req.query.dia)));
+router.get("/agendamentos/:id/checklist", async (req, res) =>
+  res.json(await operacao.checklist(req.params.id)));
+router.post("/agendamentos/:id/checklist", async (req, res) =>
+  res.json(await operacao.adicionar(req.params.id, req.body.descricao)));
+router.put("/agendamentos/:id/checklist/:chave", async (req, res) =>
+  res.json(await operacao.marcar(req.params.id, req.params.chave, req.body.feito)));
 
 router.get("/estoque", async (req, res) => res.json(await estoque.listar()));
 router.post("/estoque", async (req, res) =>
