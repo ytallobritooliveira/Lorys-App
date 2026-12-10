@@ -24,20 +24,20 @@ async function consultar(q) {
   exigir(typeof q.mes === "string" && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(q.mes), "Informe um mês válido.");
   exigir(typeof q.inicio === "string" && horaValida.test(q.inicio) &&
     typeof q.fim === "string" && horaValida.test(q.fim), "Informe início e término.");
-  const diasAteFim = q.dias ?? "0";
-  exigir(typeof diasAteFim === "string" && /^\d{1,7}$/.test(diasAteFim), "Intervalo inválido.");
+  // Versões anteriores do site enviam dias=0 para festas de um único dia.
+  exigir((q.dias === undefined || q.dias === "0") && q.fim > q.inicio,
+    "Escolha um término posterior ao início, no mesmo dia.");
   const itens = itensSolicitados(q.itens);
   const primeiro = Date.parse(q.mes + "-01T00:00:00-03:00");
   const [ano, mes] = q.mes.split("-").map(Number);
   const nDias = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
   const inicio = Date.parse(q.mes + "-01T" + q.inicio + ":00-03:00");
-  const duracao = Date.parse(q.mes + "-01T" + q.fim + ":00-03:00") + Number(diasAteFim) * DIA - inicio;
-  exigir(duracao > 0 && primeiro + nDias * DIA + duracao <= Date.UTC(10000, 0, 1), "O término precisa vir depois do início, dentro do calendário.");
+  const duracao = Date.parse(q.mes + "-01T" + q.fim + ":00-03:00") - inicio;
   if (q.dia !== undefined) {
     exigir(typeof q.dia === "string" && q.dia.startsWith(q.mes + "-") && /^\d{4}-\d\d-\d\d$/.test(q.dia) &&
       Number(q.dia.slice(-2)) >= 1 && Number(q.dia.slice(-2)) <= nDias, "Escolha um dia do mês consultado.");
   }
-  const modelos = await carregarReservas([...itens.keys()], new Date(primeiro), new Date(primeiro + nDias * DIA + duracao));
+  const modelos = await carregarReservas([...itens.keys()], new Date(primeiro), new Date(primeiro + nDias * DIA));
   const agora = Date.now();
   function livre(instante) {
     if (instante <= agora) return false;
@@ -55,11 +55,13 @@ async function consultar(q) {
   if (q.dia) {
     // Mantém a duração e os minutos escolhidos. O rolinho permite consultar qualquer outro minuto.
     const minuto = q.inicio.slice(-2);
+    const meiaNoiteSeguinte = Date.parse(q.dia + "T00:00:00-03:00") + DIA;
     for (let h = 0; h < 24; h++) {
       const relogio = dois(h) + ":" + minuto;
       const instante = Date.parse(q.dia + "T" + relogio + ":00-03:00");
       const fim = new Date(instante + duracao);
-      horarios.push({ inicio: relogio, fim: horaSP(fim), diaFim: new Date(+fim - 3 * 3600000).toISOString().slice(0, 10), livre: livre(instante) });
+      if (+fim >= meiaNoiteSeguinte) break;
+      horarios.push({ inicio: relogio, fim: horaSP(fim), diaFim: q.dia, livre: livre(instante) });
     }
   }
   return { dias, horarios };

@@ -150,46 +150,29 @@
     const formatoDia = new Intl.DateTimeFormat("sv-SE", {
         timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
     });
-    function ajustarDatas() {
+    function atualizarDiaMinimo() {
         campos.dia.min = formatoDia.format(new Date());
-        const outroDia = campos.outro_dia.checked;
-        document.getElementById("rotulo-dia-fim").hidden = !outroDia;
-        campos.dia_fim.disabled = !outroDia;
-        campos.dia_fim.required = outroDia;
-        if (campos.dia.value) {
-            const seguinte = new Date(campos.dia.value + "T12:00:00Z");
-            seguinte.setUTCDate(seguinte.getUTCDate() + 1);
-            campos.dia_fim.min = seguinte.toISOString().slice(0, 10);
-            if (outroDia && campos.dia_fim.value < campos.dia_fim.min) {
-                campos.dia_fim.value = campos.dia_fim.min;
-            }
-        }
     }
-    for (const campo of [campos.dia, campos.dia_fim]) {
-        campo.addEventListener("click", () => {
-            // Em navegadores sem showPicker o próprio campo abre o seletor nativo.
-            try { campo.showPicker?.(); } catch {}
-        });
-    }
-    campos.dia.addEventListener("input", ajustarDatas);
-    campos.outro_dia.addEventListener("change", ajustarDatas);
+    campos.dia.addEventListener("click", () => {
+        atualizarDiaMinimo();
+        try { campos.dia.showPicker?.(); } catch {}
+    });
     form.addEventListener("input", (e) => {
-        if (e.target.closest("#linhas-pedido") || ["dia", "dia_fim", "inicio", "fim", "outro_dia"].includes(e.target.name)) {
+        if (e.target.closest("#linhas-pedido") || ["dia", "inicio", "fim"].includes(e.target.name)) {
             calendario.atualizar(e.target.name === "dia");
         }
     });
     form.addEventListener("change", (e) => {
-        if (["dia", "dia_fim", "inicio", "fim", "outro_dia"].includes(e.target.name)) calendario.atualizar(e.target.name === "dia");
+        if (["dia", "inicio", "fim"].includes(e.target.name)) calendario.atualizar(e.target.name === "dia");
     });
-    ajustarDatas();
+    atualizarDiaMinimo();
 
     form.addEventListener("submit", async (evento) => {
         evento.preventDefault();
         if (enviando || !opcoes.length || !calendario.podeEnviar()) return;
         const dia = campos.dia.value;
-        const diaFim = campos.outro_dia.checked ? campos.dia_fim.value : dia;
         const inicio = dia + "T" + campos.inicio.value + ":00-03:00";
-        const fim = diaFim + "T" + campos.fim.value + ":00-03:00";
+        const fim = dia + "T" + campos.fim.value + ":00-03:00";
         estado.dataset.erro = "sim";
         if (new Date(inicio) <= new Date()) {
             estado.textContent = "Escolha uma data e um horário de início futuros.";
@@ -197,7 +180,7 @@
             return;
         }
         if (new Date(fim) <= new Date(inicio)) {
-            estado.textContent = "O término precisa ser depois do início. Se a festa passar da meia-noite, marque que termina em outro dia.";
+            estado.textContent = "Escolha um término posterior ao início, no mesmo dia.";
             campos.fim.focus();
             return;
         }
@@ -240,7 +223,7 @@
                 return;
             }
             form.reset();
-            ajustarDatas();
+            atualizarDiaMinimo();
             linhas.replaceChildren();
             adicionarLinha();
             anterior = null;

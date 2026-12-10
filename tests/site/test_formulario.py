@@ -104,7 +104,21 @@ class Formulario(unittest.TestCase):
         self.campo("logradouro").fill("Estrada do evento")
         expect(self.campo("logradouro")).to_have_value("Estrada do evento")
 
-    def test_pedido_com_rolinho_virada_do_dia_e_reenvio(self):
+    def test_seletor_nativo_bloqueia_horas_anteriores_ou_iguais(self):
+        self.page.add_init_script("HTMLDialogElement.prototype.showModal = undefined")
+        self.page.reload()
+        self.campo("dia").fill("2090-12-21")
+        self.page.locator("#linhas-pedido select").select_option("3")
+        self.campo("inicio").fill("22:00")
+        expect(self.campo("fim")).to_have_attribute("min", "22:01")
+        for invalido in ["01:00", "22:00"]:
+            self.campo("fim").fill(invalido)
+            self.assertFalse(self.campo("fim").evaluate("el => el.checkValidity()"))
+            expect(self.page.locator("#enviar-pedido")).to_be_disabled()
+        self.campo("fim").fill("23:59")
+        expect(self.page.locator("#enviar-pedido")).to_be_enabled()
+
+    def test_pedido_com_rolinho_no_mesmo_dia_e_reenvio(self):
         page = self.page
         self.respostas = [503, 202]
         page.route("https://viacep.com.br/**", lambda r: r.fulfill(json={
@@ -118,12 +132,21 @@ class Formulario(unittest.TestCase):
         minuto.press("ArrowDown")
         page.get_by_role("button", name="Usar horário").click()
         expect(self.campo("inicio")).to_have_value("23:01")
-        page.get_by_role("button", name="Término, 14:00").click()
+        expect(page.locator('#pedido-festa input[type="date"]')).to_have_count(1)
+        expect(self.campo("fim")).to_have_value("")
+        page.get_by_role("button", name="Término, Escolher horário").click()
         hora.press("Home")
         page.get_by_role("button", name="Cancelar").click()
-        expect(self.campo("fim")).to_have_value("14:00")
-        self.campo("outro_dia").check()
-        expect(self.campo("dia_fim")).to_have_value("2090-12-22")
+        expect(self.campo("fim")).to_have_value("")
+        page.get_by_role("button", name="Término, Escolher horário").click()
+        hora.press("Home")
+        minuto.press("Home")
+        expect(hora).to_have_attribute("aria-valuenow", "23")
+        expect(minuto).to_have_attribute("aria-valuenow", "2")
+        minuto.press("End")
+        page.get_by_role("button", name="Usar horário").click()
+        expect(self.campo("fim")).to_have_value("23:59")
+        expect(self.campo("dia")).to_have_value("2090-12-21")
         self.campo("cep").fill("01001000")
         expect(self.campo("logradouro")).to_have_value("Praça da Sé")
         self.campo("numero").fill("12")
@@ -136,7 +159,7 @@ class Formulario(unittest.TestCase):
         expect(page.locator("#estado-pedido")).to_contain_text("Pedido recebido")
         self.assertEqual(self.pedidos[0], self.pedidos[1])
         self.assertEqual(self.pedidos[0]["inicio"], "2090-12-21T23:01:00-03:00")
-        self.assertEqual(self.pedidos[0]["fim"], "2090-12-22T14:00:00-03:00")
+        self.assertEqual(self.pedidos[0]["fim"], "2090-12-21T23:59:00-03:00")
         self.assertIn("Praça da Sé, 12, Sé, São Paulo, SP", self.pedidos[0]["endereco"])
         expect(self.campo("cep")).to_have_value("")
         expect(page.get_by_role("button", name="Início, 10:00")).to_be_visible()

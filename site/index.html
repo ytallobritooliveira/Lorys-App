@@ -198,12 +198,10 @@
           <fieldset class="bloco"><legend>Quando é a festa?</legend>
             <label>Dia da festa<input id="pedido-dia" type="date" name="dia" required></label>
             <div class="dupla">
-              <label>Início<input type="time" name="inicio" required></label>
-              <label>Término<input type="time" name="fim" required></label>
+              <label>Início<input type="time" name="inicio" value="10:00" max="23:58" required></label>
+              <label>Término<input type="time" name="fim" value="14:00" required></label>
             </div>
-            <label class="marcar"><input type="checkbox" name="outro_dia"> A festa termina em outro dia</label>
-            <label id="rotulo-dia-fim" hidden>Dia do término<input type="date" name="dia_fim" disabled></label>
-            <small>Horário de São Paulo.</small>
+            <small>Início e término no dia escolhido, pelo horário de São Paulo.</small>
             <section class="cal-publico" aria-labelledby="titulo-disponibilidade">
               <h3 id="titulo-disponibilidade">Disponibilidade para a sua festa</h3>
               <p id="resumo-cal" role="status">Escolha os brinquedos e as quantidades para ver as datas.</p>

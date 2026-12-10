@@ -7,11 +7,6 @@ function prepararCalendario(form) {
   const formatoMes = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
   let mes = hoje().slice(0, 7);
   let chave, consulta, espera, resultado;
-  function intervaloEmDias() {
-    if (!c.outro_dia.checked) return 0;
-    if (!c.dia.value || !c.dia_fim.value) return 1;
-    return (Date.parse(c.dia_fim.value) - Date.parse(c.dia.value)) / 86400000;
-  }
   function parametros() {
     const itens = [];
     for (const linha of porId("linhas-pedido").children) {
@@ -20,9 +15,8 @@ function prepararCalendario(form) {
       if (!id || !Number.isInteger(quantidade) || quantidade < 1 || quantidade > 2147483647) return null;
       itens.push(id + ":" + quantidade);
     }
-    const dias = intervaloEmDias();
-    if (!itens.length || !c.inicio.value || !c.fim.value || dias < 0 || (!dias && c.fim.value <= c.inicio.value)) return null;
-    const p = new URLSearchParams({ itens: itens.join(","), mes, inicio: c.inicio.value, fim: c.fim.value, dias });
+    if (!itens.length || !c.inicio.value || !c.fim.value || c.fim.value <= c.inicio.value) return null;
+    const p = new URLSearchParams({ itens: itens.join(","), mes, inicio: c.inicio.value, fim: c.fim.value });
     if (c.dia.value.startsWith(mes)) p.set("dia", c.dia.value);
     return p.toString();
   }
@@ -30,9 +24,7 @@ function prepararCalendario(form) {
     return Boolean(resultado && chave === parametros() && resultado.dias.some(d => d.dia === c.dia.value && d.livre));
   }
   function definirDia(dia) {
-    const dias = intervaloEmDias();
     c.dia.value = dia;
-    if (c.outro_dia.checked) c.dia_fim.value = new Date(Date.parse(dia) + Math.max(1, dias) * 86400000).toISOString().slice(0, 10);
     c.dia.dispatchEvent(new Event("input", { bubbles: true }));
   }
   function pintar() {
@@ -55,18 +47,18 @@ function prepararCalendario(form) {
     }
     alternativas.replaceChildren(new Option("Consultar outro horário", ""));
     for (const h of resultado?.horarios || []) {
-      const final = h.diaFim === c.dia.value ? h.fim : h.fim + " de " + h.diaFim.split("-").reverse().join("/");
-      const opcao = new Option(h.inicio + " – " + final + (h.livre ? " · disponível" : " · ocupado"), h.inicio);
+      if (h.diaFim !== c.dia.value || h.fim <= h.inicio) continue;
+      const opcao = new Option(h.inicio + " – " + h.fim + (h.livre ? " · disponível" : " · ocupado"), h.inicio);
       opcao.disabled = !h.livre;
       alternativas.add(opcao);
     }
-    porId("rotulo-horarios").hidden = !resultado?.horarios.length;
+    porId("rotulo-horarios").hidden = alternativas.options.length === 1;
     porId("enviar-pedido").disabled = !podeEnviar();
   }
   function atualizar(seguirDia = false, forcar = false) {
     if (seguirDia && c.dia.value) mes = c.dia.value.slice(0, 7);
     const nova = parametros();
-    if (chave === nova && !forcar) return;
+    if (nova && chave === nova && !forcar) return;
     clearTimeout(espera);
     consulta?.abort();
     chave = nova;
@@ -74,7 +66,9 @@ function prepararCalendario(form) {
     porId("cal-repetir").hidden = true;
     pintar();
     if (!nova) {
-      resumo.textContent = "Escolha os brinquedos, as quantidades e um intervalo válido.";
+      resumo.textContent = c.inicio.value && (!c.fim.value || c.fim.value <= c.inicio.value)
+        ? "Escolha um horário de término depois do início, no mesmo dia."
+        : "Escolha os brinquedos, as quantidades e os horários.";
       return;
     }
     resumo.textContent = "Conferindo a agenda…";
@@ -113,9 +107,7 @@ function prepararCalendario(form) {
     if (!h) return;
     c.inicio.value = h.inicio;
     c.fim.value = h.fim;
-    c.outro_dia.checked = h.diaFim !== c.dia.value;
-    c.dia_fim.value = h.diaFim;
-    for (const campo of [c.outro_dia, c.inicio, c.fim]) campo.dispatchEvent(new Event("change", { bubbles: true }));
+    for (const campo of [c.inicio, c.fim]) campo.dispatchEvent(new Event("change", { bubbles: true }));
   };
   porId("cal-anterior").onclick = () => mudarMes(-1);
   porId("cal-proximo").onclick = () => mudarMes(1);

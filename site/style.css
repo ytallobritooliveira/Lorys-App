@@ -81,8 +81,6 @@ fieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
 .bloco { display: grid; gap: 14px; padding-bottom: 20px; margin-bottom: 18px; border-bottom: 1px solid var(--borda); }
 .bloco legend { font-size: 1.3rem; font-weight: 750; letter-spacing: -.025em; padding: 0 0 13px; }
 .dupla { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px; }
-.marcar { display: flex; gap: 8px; align-items: center; font-weight: 500; }
-.marcar input { width: 18px; height: 18px; min-height: 0; accent-color: var(--azul); }
 small,#estado-catalogo { color: var(--suave); }
 #estado-catalogo:empty,#estado-pedido:empty { display: none; }
 #pedido-itens .botao { justify-self: start; }

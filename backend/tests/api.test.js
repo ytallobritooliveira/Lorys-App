@@ -374,7 +374,8 @@ test("API de gestão com PostgreSQL", async (t) => {
       body: JSON.stringify(p),
     });
     const p = {
-      ...festa(v.id, "2190-06-15T14:00:00-03:00", "2190-06-15T16:00:00-03:00"),
+      // Em São Paulo o fim é 23h59 do dia 15, mesmo já sendo dia 16 em UTC.
+      ...festa(v.id, "2190-06-15T14:00:00-03:00", "2190-06-16T02:59:00Z"),
       status: "confirmado", origem: "manual", pago: true, valor_total_centavos: 9000,
       cliente_email: "contato@example.invalid", observacoes: "Interfone 2",
       itens: [{ variacao_id: v.id, quantidade: 1, preco_unitario_centavos: 5000 }],
@@ -408,6 +409,11 @@ test("API de gestão com PostgreSQL", async (t) => {
     const invalido = await enviar({ ...p, itens: [{ variacao_id: v.id, quantidade: 0 }] });
     assert.equal(invalido.status, 400);
     assert.equal((await enviar({ ...p, inicio: "2020-01-01T10:00Z" })).status, 400);
+    for (const fim of ["2190-06-16T00:00:00-03:00", "2190-06-16T01:00:00-03:00", "2190-06-16T03:01:00Z"]) {
+      const r = await ponte("POST", { ...p, inicio: "2190-06-16T01:00:00Z", fim });
+      assert.equal(r.status, 400);
+      assert.match((await r.json()).erro, /mesmo dia/);
+    }
     const doDia = async () => (await ok("GET", agenda + "?mes=2190-06"))
       .filter((a) => a.inicio.startsWith("2190-06-15"));
     assert.equal((await doDia()).length, 0);
@@ -503,11 +509,17 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal(r.body.dias.length, 29);
     assert.deepEqual(r.body.dias[28], { dia: "2172-02-29", livre: false });
     assert.deepEqual(Object.keys(r.body.horarios[0]).sort(), ["diaFim", "fim", "inicio", "livre"]);
-    assert.equal(r.body.horarios.length, 24);
+    assert.equal(r.body.horarios.length, 22);
+    assert.equal(r.body.horarios.at(-1).fim, "23:59");
+    assert.ok(r.body.horarios.every(h => h.diaFim === "2172-02-29" && h.fim > h.inicio));
     assert.ok(!JSON.stringify(r.body).includes(a.cliente_nome));
     assert.equal((await consulta({ itens: modeloA.id + ":1" })).body.dias[28].livre, true);
     assert.equal((await consulta({ inicio: "03:00" })).body.dias[28].livre, true);
-    assert.equal((await consulta({ inicio: "23:00", fim: "01:00", dias: "1" })).body.dias[27].livre, false);
+    assert.equal((await consulta({ inicio: "23:00", fim: "01:00", dias: "1" })).status, 400);
+    assert.equal((await consulta({ dias: "1" })).status, 400);
+    const diaCheio = await consulta({ inicio: "00:00", fim: "23:59", dias: "0" });
+    assert.deepEqual(diaCheio.body.horarios.map(h => h.inicio), ["00:00"]);
+    assert.ok(!(await consulta({ inicio: "10:00", fim: "14:00" })).body.horarios.some(h => h.inicio === "20:00"));
     assert.equal((await consulta({ itens: modeloA.id + ":1," + outro.id + ":3" })).body.dias[28].livre, false);
     await ok("POST", agenda, festa(outro.id, "2172-02-29T08:00:00-03:00", "2172-02-29T09:00:00-03:00"));
     assert.equal((await consulta({ itens: outro.id + ":2", inicio: "18:00", fim: "19:00" })).body.dias[28].livre, false);

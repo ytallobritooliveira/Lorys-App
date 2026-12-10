@@ -8,6 +8,7 @@ const {
   conferirVersao,
 } = require("./dados");
 const estoque = require("./estoque");
+const { mesmoDiaEmSaoPaulo } = require("./disponibilidade");
 const { despacharAvisos } = require("./notificacoes");
 const {
   consultarDisponibilidade,
@@ -97,7 +98,10 @@ async function salvar(chave, p, origem = "manual") {
     const inicio = instante(p.inicio),
       fim = instante(p.fim);
     exigir(fim > inicio, "O fim deve ser depois do início.");
-    if (origem === "site") exigir(inicio > new Date(), "Escolha um horário futuro.");
+    if (origem === "site") {
+      exigir(inicio > new Date(), "Escolha um horário futuro.");
+      exigir(mesmoDiaEmSaoPaulo(inicio, fim), "A festa precisa começar e terminar no mesmo dia.");
+    }
     const nome = texto(p.cliente_nome, "o nome", 150, true);
     const fone = texto(p.cliente_telefone, "o telefone", 30, true).replace(
       /[^\d]/g,
