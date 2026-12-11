@@ -13,6 +13,8 @@
     let carregando = false;
     let enviando = false;
     let anterior;
+    let modeloDoCatalogo = "";
+    const calendario = prepararCalendario(form);
 
     function atualizarEscolhas() {
         const seletores = Array.from(linhas.querySelectorAll("select"));
@@ -24,7 +26,7 @@
         }
         for (const botao of linhas.querySelectorAll("button")) botao.hidden = seletores.length === 1;
         adicionar.disabled = seletores.length >= Math.min(opcoes.length, 200);
-        enviar.disabled = seletores.length === 0;
+        calendario.atualizar();
     }
 
     function adicionarLinha(focar = false) {
@@ -46,10 +48,50 @@
         linhas.append(linha);
         atualizarEscolhas();
         if (focar) seletor.focus();
+        return seletor;
+    }
+
+    // O catálogo de fotos usa títulos comerciais. No estoque, família e tamanho são campos separados.
+    function chaveModelo(nome) {
+        return normalizar(nome).replace(/\b(de|padrao)\b/g, "").replace(/metros?\b/g, "m")
+            .replace(/[^a-z0-9]/g, "").replace(/(\d)m$/, "$1")
+            .replace(/^mesapebolim/, "pebolim").replace(/^pingpong/, "pinguepongue");
+    }
+    function escolherDoCatalogo() {
+        if (!modeloDoCatalogo) return;
+        const titulo = modeloDoCatalogo;
+        modeloDoCatalogo = "";
+        const alvo = chaveModelo(titulo);
+        const modelos = opcoes.filter(v => chaveModelo(v.nome + " " + v.descricao) === alvo || chaveModelo(v.nome) === alvo);
+        if (modelos.length !== 1) {
+            estadoCatalogo.textContent = modelos.length ? "Escolha a variação de " + titulo + "." :
+                titulo + " está fora da seleção de locação no momento. Confira os modelos disponíveis abaixo.";
+            return;
+        }
+        const seletores = [...linhas.querySelectorAll("select")];
+        const id = String(modelos[0].id);
+        const seletor = seletores.find(s => s.value === id) || seletores.find(s => !s.value) || adicionarLinha();
+        seletor.value = id;
+        atualizarEscolhas();
+        estadoCatalogo.textContent = "";
+    }
+    for (const card of document.querySelectorAll("#catalogoGrid .produto")) {
+        const titulo = card.querySelector("h3").textContent;
+        const link = document.createElement("a");
+        link.href = "#pedido-itens";
+        link.textContent = "Consultar datas";
+        link.className = "datas-produto";
+        link.setAttribute("aria-label", "Consultar datas de " + titulo);
+        link.onclick = () => {
+            modeloDoCatalogo = titulo;
+            if (opcoes.length) escolherDoCatalogo();
+            else carregarCatalogo();
+        };
+        card.querySelector("div").append(link);
     }
 
     async function carregarCatalogo() {
-        if (carregando) return;
+        if (carregando || opcoes.length) return;
         carregando = true;
         tentar.hidden = true;
         estadoCatalogo.textContent = "Buscando os brinquedos da locadora. Pode levar alguns instantes…";
@@ -62,6 +104,7 @@
             if (opcoes.length) {
                 estadoCatalogo.textContent = "";
                 adicionarLinha();
+                escolherDoCatalogo();
             } else {
                 estadoCatalogo.textContent = "Nenhum item disponível para solicitar no momento.";
                 tentar.hidden = false;
@@ -75,6 +118,9 @@
     }
     adicionar.addEventListener("click", () => adicionarLinha(true));
     tentar.addEventListener("click", carregarCatalogo);
+    for (const link of document.querySelectorAll('a[href="#contato"]')) {
+        link.addEventListener("click", carregarCatalogo, { once: true });
+    }
     // Visitas à página inicial só acionam a API quando o cliente chega ao formulário.
     if ("IntersectionObserver" in window) {
         const observador = new IntersectionObserver((entradas) => {
@@ -101,19 +147,41 @@
         return anterior.chave;
     }
 
-    function horario(campo) {
-        // A locadora atende no fuso de São Paulo, mesmo se o cliente estiver em outra região.
-        return campo.value + (campo.value.length === 16 ? ":00" : "") + "-03:00";
+    const formatoDia = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+    });
+    function atualizarDiaMinimo() {
+        campos.dia.min = formatoDia.format(new Date());
     }
+    campos.dia.addEventListener("click", () => {
+        atualizarDiaMinimo();
+        try { campos.dia.showPicker?.(); } catch {}
+    });
+    form.addEventListener("input", (e) => {
+        if (e.target.closest("#linhas-pedido") || ["dia", "inicio", "fim"].includes(e.target.name)) {
+            calendario.atualizar(e.target.name === "dia");
+        }
+    });
+    form.addEventListener("change", (e) => {
+        if (["dia", "inicio", "fim"].includes(e.target.name)) calendario.atualizar(e.target.name === "dia");
+    });
+    atualizarDiaMinimo();
 
     form.addEventListener("submit", async (evento) => {
         evento.preventDefault();
-        if (enviando || !opcoes.length) return;
-        const inicio = horario(campos.inicio);
-        const fim = horario(campos.fim);
+        if (enviando || !opcoes.length || !calendario.podeEnviar()) return;
+        const dia = campos.dia.value;
+        const inicio = dia + "T" + campos.inicio.value + ":00-03:00";
+        const fim = dia + "T" + campos.fim.value + ":00-03:00";
         estado.dataset.erro = "sim";
-        if (new Date(inicio) <= new Date() || new Date(fim) <= new Date(inicio)) {
-            estado.textContent = "Escolha um início futuro e um término depois do início.";
+        if (new Date(inicio) <= new Date()) {
+            estado.textContent = "Escolha uma data e um horário de início futuros.";
+            campos.dia.focus();
+            return;
+        }
+        if (new Date(fim) <= new Date(inicio)) {
+            estado.textContent = "Escolha um término posterior ao início, no mesmo dia.";
+            campos.fim.focus();
             return;
         }
         const telefone = campos.cliente_telefone.value.replace(/\D/g, "");
@@ -126,7 +194,8 @@
             cliente_nome: campos.cliente_nome.value.trim(),
             cliente_telefone: telefone,
             cliente_email: campos.cliente_email.value.trim(),
-            endereco: campos.endereco.value.trim(),
+            endereco: [campos.logradouro, campos.numero, campos.complemento, campos.bairro, campos.localidade, campos.uf, campos.cep]
+                .map((campo) => campo.value.trim()).filter(Boolean).join(", "),
             inicio, fim,
             itens: Array.from(linhas.children, (linha) => ({
                 variacao_id: linha.querySelector("select").value,
@@ -149,10 +218,12 @@
             const retorno = await r.json();
             if (r.status !== 202) {
                 estado.dataset.erro = "sim";
+                if (r.status === 409) calendario.atualizar(false, true);
                 estado.textContent = retorno.erro || "O pedido não foi confirmado pelo site. Tente novamente.";
                 return;
             }
             form.reset();
+            atualizarDiaMinimo();
             linhas.replaceChildren();
             adicionarLinha();
             anterior = null;

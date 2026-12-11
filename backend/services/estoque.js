@@ -11,9 +11,9 @@ const { calcularDisponiveis } = require("./disponibilidade");
 
 const campos = `SELECT v.*, b.nome FROM variacao v JOIN brinquedo b ON b.id=v.brinquedo_id`;
 const listar = () =>
-  linhas(campos + " ORDER BY lower(b.nome),lower(v.descricao),v.id");
+  linhas(campos + " WHERE NOT v.excluida ORDER BY lower(b.nome),lower(v.descricao),v.id");
 async function obter(chave, t) {
-  const [v] = await linhas(campos + " WHERE v.id=$1", [id(chave)], t);
+  const [v] = await linhas(campos + " WHERE v.id=$1 AND NOT v.excluida", [id(chave)], t);
   exigir(v, "Variação não encontrada.", 404);
   return v;
 }
@@ -110,4 +110,18 @@ function salvar(chave, p) {
     return obter(resultado.id, t);
   });
 }
-module.exports = { listar, obter, salvar };
+function excluir(chave, versao) {
+  return escrita(async (t) => {
+    const [item] = await linhas("SELECT id, versao, excluida FROM variacao WHERE id=$1", [id(chave)], t);
+    exigir(item, "Variação não encontrada.", 404);
+    if (item.excluida) return;
+    conferirVersao(item, versao);
+    const [uso] = await linhas(`
+      SELECT a.id FROM item_agendamento i JOIN agendamento a ON a.id=i.agendamento_id
+      WHERE i.variacao_id=$1 AND a.status IN ('pendente', 'confirmado') AND a.fim > CURRENT_TIMESTAMP
+      ORDER BY a.inicio LIMIT 1`, [item.id], t);
+    if (uso) exigir(false, "Retire este item da festa #" + uso.id + " antes de excluí-lo.", 409, "RESERVADO");
+    await linhas("UPDATE variacao SET excluida=true, ativa=false, versao=versao+1 WHERE id=$1 RETURNING id", [item.id], t);
+  });
+}
+module.exports = { listar, obter, salvar, excluir };

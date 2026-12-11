@@ -4,15 +4,28 @@
     "slug": "lorys-agenda",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/castelo.png",
+    "icon": "./assets/icone-lorys.png",
     "userInterfaceStyle": "light",
     "android": {
       "package": "br.com.lorysbrinquedos.agenda",
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icone-adaptavel.png",
+        "backgroundColor": "#FFFFFF"
+      }
     },
     "plugins": [
       "expo-secure-store",
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/logo-lorys.png",
+          "imageWidth": 192,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ]
     ],
     "extra": {
       "eas": {

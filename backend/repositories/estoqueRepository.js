@@ -1,80 +1,35 @@
-const { QueryTypes } = require("sequelize");
-const banco = require("../config/banco");
+const { linhas } = require("../services/dados");
 const { calcularDisponiveis } = require("../services/disponibilidade");
 
-async function consultarDisponibilidade(variacaoId, pedido, opcoes = {}) {
-  // Normalmente queremos considerar todas as festas confirmadas.
-  // Na edição, podemos informar o ID da festa que deve ser ignorada.
-  const { ignorarAgendamentoId = null, transaction } = opcoes;
-
-  // Estes são os três valores que o SQL vai receber.
-  // $1 = ID da variação, $2 = início do pedido, $3 = fim do pedido.
-  const valores = [variacaoId, pedido.inicio, pedido.fim];
-
-    const linhas = await banco.query(`
+// Um retrato do estoque e das reservas confirmadas cobre o período inteiro do calendário.
+async function carregarReservas(ids, inicio, fim, transaction) {
+  const registros = await linhas(`
     WITH reservas AS (
-      SELECT
-        i.variacao_id,
-        i.agendamento_id,
-        i.quantidade,
-        a.inicio,
-        a.fim,
-        a.status
-      FROM item_agendamento AS i
-      JOIN agendamento AS a ON a.id = i.agendamento_id
-      WHERE i.variacao_id = $1
-        AND a.status = 'confirmado'
-        AND a.fim    >= CAST($2 AS timestamptz) - INTERVAL '2 days'
-        AND a.inicio <= CAST($3 AS timestamptz) + INTERVAL '2 days'
+      SELECT i.variacao_id,i.agendamento_id,i.quantidade,a.inicio,a.fim,a.status
+      FROM item_agendamento i JOIN agendamento a ON a.id=i.agendamento_id
+      WHERE i.variacao_id=ANY($1::bigint[]) AND a.status='confirmado'
+        AND a.fim >= $2::timestamptz - interval '2 days'
+        AND a.inicio <= $3::timestamptz + interval '2 days'
     )
-    SELECT
-      v.id,
-      v.descricao,
-      v.categoria,
-      v.ativa,
-      v.qtd_total,
-      v.qtd_manutencao,
-      r.variacao_id,
-      r.agendamento_id,
-      r.quantidade,
-      r.inicio,
-      r.fim,
-      r.status
-    FROM variacao AS v
-    LEFT JOIN reservas AS r ON r.variacao_id = v.id
-    WHERE v.id = $1
-  `, {
-    bind: valores,
-    type: QueryTypes.SELECT,
-    transaction,
-  });
-
-  // Aqui existe uma diferença importante:
-  // lista vazia = o ID da variação não existe no catálogo.
-  if (linhas.length === 0) {
-    throw new Error("Variação não encontrada.");
+    SELECT v.id,v.descricao,v.categoria,v.ativa,v.qtd_total,v.qtd_manutencao,
+           r.variacao_id,r.agendamento_id,r.quantidade,r.inicio,r.fim,r.status
+    FROM variacao v LEFT JOIN reservas r ON r.variacao_id=v.id
+    WHERE v.id=ANY($1::bigint[])`, [ids, inicio, fim], transaction);
+  const modelos = new Map();
+  for (const registro of registros) {
+    if (!modelos.has(registro.id)) modelos.set(registro.id, { variacao: registro, reservas: [] });
+    if (registro.agendamento_id != null) modelos.get(registro.id).reservas.push(registro);
   }
-
-  // Os campos de estoque se repetem em cada linha da consulta.
-  // Para saber o total e a manutenção, basta ler a primeira.
-  const variacao = linhas[0];
-
-  // Uma variação sem reservas também aparece, graças ao LEFT JOIN.
-  // Nesse caso, agendamento_id vem nulo e a lista de reservas fica vazia.
-  const reservas = linhas.filter((linha) => linha.agendamento_id !== null);
-
-  const disponiveis = calcularDisponiveis(
-    variacao,
-    pedido,
-    reservas,
-    ignorarAgendamentoId
-  );
-
+  return modelos;
+}
+async function consultarDisponibilidade(variacaoId, pedido, opcoes = {}) {
+  const modelos = await carregarReservas([variacaoId], pedido.inicio, pedido.fim, opcoes.transaction);
+  const modelo = modelos.get(String(variacaoId));
+  if (!modelo) throw Error("Variação não encontrada.");
   return {
-    variacaoId: variacao.id,
-    descricao: variacao.descricao,
-    disponiveis,
+    variacaoId: modelo.variacao.id,
+    descricao: modelo.variacao.descricao,
+    disponiveis: calcularDisponiveis(modelo.variacao, pedido, modelo.reservas, opcoes.ignorarAgendamentoId),
   };
 }
-
-module.exports = { consultarDisponibilidade };
+module.exports = { consultarDisponibilidade, carregarReservas };

@@ -1,70 +1,38 @@
- function toggleMenu() {
-            const navLinks = document.getElementById('navLinks');
-            navLinks.classList.toggle('active');
-        }
+// A pesquisa usa o texto visível de cada modelo, inclusive medidas e descrição.
+const busca = document.getElementById("searchInput");
+const produtos = [...document.querySelectorAll("#catalogoGrid .produto")];
+const filtros = [...document.querySelectorAll(".filtros button")];
+const verTodos = document.getElementById("ver-catalogo");
+const resultado = document.getElementById("resultadoTexto");
+const normalizar = (valor) => valor.toLocaleLowerCase("pt-BR").normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/[×x]/g, "x").replace(/\s*x\s*(?=\d)/g, "x").trim();
+let categoria = "Todos";
+let expandido = false;
 
-        function pesquisarBrinquedos() {
-            const input = document.getElementById('searchInput');
-            const filtro = input.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            const catalogoGrid = document.getElementById('catalogoGrid');
-            const items = catalogoGrid.getElementsByClassName('catalogo-item');
-            const resultadoTexto = document.getElementById('resultadoTexto');
-            
-            let encontrados = 0;
-            
-            // Remove mensagem de "sem resultados" se existir
-            const msgAnterior = catalogoGrid.querySelector('.no-results');
-            if (msgAnterior) {
-                msgAnterior.remove();
-            }
-            
-            for (let i = 0; i < items.length; i++) {
-                const nome = items[i].getAttribute('data-nome').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                const descricao = items[i].getAttribute('data-descricao').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                
-                if (nome.includes(filtro) || descricao.includes(filtro)) {
-                    items[i].classList.remove('hidden');
-                    encontrados++;
-                } else {
-                    items[i].classList.add('hidden');
-                }
-            }
-            
-            // Atualiza texto do resultado
-            if (filtro === '') {
-                resultadoTexto.textContent = '';
-            } else if (encontrados === 0) {
-                resultadoTexto.textContent = 'Nenhum brinquedo encontrado 😔';
-                resultadoTexto.style.color = '#E91E63';
-                
-                // Adiciona mensagem no grid
-                const noResults = document.createElement('div');
-                noResults.className = 'no-results';
-                noResults.innerHTML = '😕 Não encontramos brinquedos com esse termo.<br>Tente pesquisar por: castelo, tobogã, futebol, circuito, carrossel ou jogos.';
-                catalogoGrid.appendChild(noResults);
-            } else if (encontrados === 1) {
-                resultadoTexto.textContent = '✓ 1 brinquedo encontrado';
-                resultadoTexto.style.color = '#2196F3';
-            } else {
-                resultadoTexto.textContent = `✓ ${encontrados} brinquedos encontrados`;
-                resultadoTexto.style.color = '#2196F3';
-            }
-        }
-
-        // Smooth scroll para links do menu
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function (e) {
-                e.preventDefault();
-                const target = document.querySelector(this.getAttribute('href'));
-                if (target) {
-                    target.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start'
-                    });
-                    // Fecha o menu mobile após clicar
-                    const navLinks = document.getElementById('navLinks');
-                    navLinks.classList.remove('active');
-                }
-            });
-        });
-
+function mostrarCatalogo() {
+    const termo = normalizar(busca.value);
+    const encontrados = produtos.filter((card) =>
+        (categoria === "Todos" || card.dataset.grupo === categoria) &&
+        normalizar([card.querySelector("h3").textContent, card.querySelector("p").textContent, card.dataset.grupo].join(" ")).includes(termo));
+    const limite = termo || categoria !== "Todos" || expandido ? encontrados.length : 8;
+    const visiveis = new Set(encontrados.slice(0, limite));
+    for (const card of produtos) card.hidden = !visiveis.has(card);
+    verTodos.hidden = Boolean(termo) || categoria !== "Todos" || encontrados.length <= 8;
+    verTodos.textContent = expandido ? "Mostrar menos" : "Ver os " + produtos.length + " itens";
+    verTodos.setAttribute("aria-expanded", String(expandido));
+    resultado.textContent = !encontrados.length ? "Nenhum item encontrado. Tente outro nome ou categoria." :
+        termo || categoria !== "Todos" ? encontrados.length + (encontrados.length === 1 ? " item" : " itens") : "";
+}
+for (const filtro of filtros) filtro.addEventListener("click", () => {
+    categoria = filtro.textContent;
+    for (const botao of filtros) botao.setAttribute("aria-pressed", String(botao === filtro));
+    expandido = false;
+    mostrarCatalogo();
+});
+busca.addEventListener("input", mostrarCatalogo);
+verTodos.addEventListener("click", () => {
+    expandido = !expandido;
+    mostrarCatalogo();
+    if (!expandido) busca.focus();
+});
+mostrarCatalogo();

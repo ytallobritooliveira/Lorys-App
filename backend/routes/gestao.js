@@ -1,8 +1,17 @@
 const express = require("express");
+const operacao = require("../services/operacao");
 const agenda = require("../services/agenda");
 const estoque = require("../services/estoque");
 const { numero, texto, exigir, linhas } = require("../services/dados");
 const router = express.Router();
+
+router.get("/roteiro", async (req, res) => res.json(await operacao.roteiro(req.query.dia)));
+router.get("/agendamentos/:id/checklist", async (req, res) =>
+  res.json(await operacao.checklist(req.params.id)));
+router.post("/agendamentos/:id/checklist", async (req, res) =>
+  res.json(await operacao.adicionar(req.params.id, req.body.descricao)));
+router.put("/agendamentos/:id/checklist/:chave", async (req, res) =>
+  res.json(await operacao.marcar(req.params.id, req.params.chave, req.body.feito)));
 
 router.get("/estoque", async (req, res) => res.json(await estoque.listar()));
 router.post("/estoque", async (req, res) =>
@@ -11,6 +20,10 @@ router.post("/estoque", async (req, res) =>
 router.put("/estoque/:id", async (req, res) =>
   res.json(await estoque.salvar(req.params.id, req.body)),
 );
+router.delete("/estoque/:id", async (req, res) => {
+  await estoque.excluir(req.params.id, numero(req.body.versao, "Versão", 1));
+  res.sendStatus(204);
+});
 router.get("/agendamentos", async (req, res) =>
   res.json(await agenda.listar(req.query.mes)),
 );

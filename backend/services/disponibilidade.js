@@ -8,6 +8,10 @@ const calendarioLocal = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
 });
 
+function mesmoDiaEmSaoPaulo(inicio, fim) {
+  return calendarioLocal.format(inicio) === calendarioLocal.format(fim);
+}
+
 function validarPeriodo({ inicio, fim }) {
   if (!(inicio instanceof Date) || !(fim instanceof Date)) {
     throw new Error("Informe início e fim como datas.");
@@ -40,8 +44,7 @@ function periodosConflitam(categoria, pedido, reserva) {
   // Se uma festa termina às 00h00, seu último instante de uso foi na véspera.
   const ultimoInstanteDeUso = new Date(primeira.fim.getTime() - 1);
 
-  return calendarioLocal.format(ultimoInstanteDeUso)
-    === calendarioLocal.format(segunda.inicio);
+  return mesmoDiaEmSaoPaulo(ultimoInstanteDeUso, segunda.inicio);
 }
 
 function calcularDisponiveis(variacao, pedido, reservas, ignorarAgendamentoId = null) {
@@ -95,4 +98,4 @@ function calcularDisponiveis(variacao, pedido, reservas, ignorarAgendamentoId = 
 }
 
 // Os outros arquivos agora podem usar as duas funções.
-module.exports = { periodosConflitam, calcularDisponiveis };
+module.exports = { periodosConflitam, calcularDisponiveis, mesmoDiaEmSaoPaulo };

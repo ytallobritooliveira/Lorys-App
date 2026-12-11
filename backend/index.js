@@ -32,6 +32,10 @@ app.post(
   }),
   login,
 );
+app.get("/disponibilidade", rateLimit({
+  windowMs: 60_000, limit: 240, keyGenerator: () => "calendario-publico",
+  message: { erro: "Muitas consultas. Tente novamente em um minuto." },
+}), async (req, res) => res.json(await require("./services/calendarioPublico").consultar(req.query)));
 app.use("/pedidos", require("./routes/pedidos"));
 app.use("/api", autenticar, rotas);
 app.use((req, res) => res.status(404).json({ erro: "Rota não encontrada." }));
@@ -50,7 +54,8 @@ app.use((err, req, res, next) => {
   res.status(status).json({ erro: mensagem, codigo: err.code });
 });
 if (require.main === module)
-  app.listen(process.env.PORT || 3000, () =>
-    console.log("API da Lory’s iniciada."),
-  );
+  app.listen(process.env.PORT || 3000, () => {
+    require("./services/notificacoes").despacharAvisos();
+    console.log("API da Lory’s iniciada.");
+  });
 module.exports = app;
