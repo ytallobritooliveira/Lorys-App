@@ -199,3 +199,43 @@ test("reenvio conserva a chave da despesa e um novo lançamento ganha outra chav
   expect(gravacoes[0]).toEqual(gravacoes[1]);
   expect(gravacoes[2].chave_criacao).not.toBe(gravacoes[0].chave_criacao);
 });
+
+test("a despesa do extrato abre preenchida e permite alterar o valor e o mês", async () => {
+  const item = { ...painel.extrato[1], despesa_id: "1", versao: 2, descricao_despesa: null, descricao: "Gasolina" };
+  const api = jest.fn(async (path, opcoes) => {
+    if (opcoes) return { id: "1", versao: 3 };
+    return path.endsWith("02") ? { ...painel, extrato: [painel.extrato[0], item] } : vazio("2032-03");
+  });
+  await render(<Financeiro api={api} diaInicial="2032-02-01" />);
+  await fireEvent.press(await screen.findByLabelText("Editar despesa Gasolina"));
+  expect(screen.getByDisplayValue("15/02/2032")).toBeTruthy();
+  expect(screen.getByDisplayValue("41,00")).toBeTruthy();
+  expect(screen.getByLabelText("Descrição da despesa (opcional)").props.value).toBe("");
+  await fireEvent.changeText(screen.getByLabelText("Data do lançamento"), "01/03/2032");
+  await fireEvent.changeText(screen.getByLabelText("Valor da despesa (R$)"), "51,45");
+  await fireEvent.press(screen.getByLabelText("Manutenção"));
+  await fireEvent.press(screen.getByLabelText("Salvar alterações"));
+  expect(api).toHaveBeenCalledWith("/api/financeiro/despesas/1", { method: "PUT", data: {
+    data: "2032-03-01", descricao: "", categoria: "Manutenção", valor_centavos: 5145, versao: 2,
+  } });
+  await waitFor(() => expect(api).toHaveBeenCalledWith("/api/financeiro?mes=2032-03"));
+});
+
+test("exclusão permite desistir e só remove a despesa após confirmação", async () => {
+  const item = { ...painel.extrato[1], despesa_id: "12", versao: 1, descricao_despesa: "Entrega" };
+  let excluida = false;
+  const api = jest.fn(async (path, opcoes) => {
+    if (opcoes?.method === "DELETE") { excluida = true; return; }
+    return { ...painel, extrato: excluida ? [painel.extrato[0]] : [painel.extrato[0], item] };
+  });
+  await render(<Financeiro api={api} diaInicial="2032-02-01" />);
+  await fireEvent.press(await screen.findByLabelText("Excluir despesa Entrega"));
+  await fireEvent.press(screen.getByLabelText("Manter despesa"));
+  expect(excluida).toBe(false);
+  expect(screen.queryByLabelText("Excluir despesa Lia")).toBeNull();
+  await fireEvent.press(await screen.findByLabelText("Excluir despesa Entrega"));
+  await fireEvent.press(screen.getByLabelText("Sim, excluir despesa"));
+  expect(api).toHaveBeenCalledWith("/api/financeiro/despesas/12", { method: "DELETE", data: { versao: 1 } });
+  expect(await screen.findByText("Sem lançamentos neste dia.")).toBeTruthy();
+  expect(screen.queryByLabelText("Excluir despesa Entrega")).toBeNull();
+});

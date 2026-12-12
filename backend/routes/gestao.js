@@ -8,6 +8,11 @@ const router = express.Router();
 
 router.get("/financeiro", async (req, res) => res.json(await financeiro.painel(req.query.mes)));
 router.post("/financeiro/despesas", async (req, res) => res.status(201).json(await financeiro.despesa(req.body)));
+router.put("/financeiro/despesas/:id", async (req, res) => res.json(await financeiro.editarDespesa(req.params.id, req.body)));
+router.delete("/financeiro/despesas/:id", async (req, res) => {
+  await financeiro.excluirDespesa(req.params.id, req.body);
+  res.sendStatus(204);
+});
 router.put("/financeiro/movimentos/:id/data", async (req, res) => {
   await financeiro.datar(req.params.id, req.body.data);
   res.sendStatus(204);

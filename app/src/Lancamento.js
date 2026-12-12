@@ -1,18 +1,18 @@
 import React, { useRef, useState, useEffect } from "react";
 import { Text, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { centavos, dataBR, dataISO, reais } from "./tempo";
+import { centavos, dataBR, dataISO, editarValor, reais } from "./tempo";
 import { Botao, Campo, Opcoes, Aviso, s } from "./ui";
 
 const categorias = ["Gasolina", "Sabão", "Manutenção", "Monitor", "Outros"];
 
-export default function Lancamento({ api, diaInicial, movimento, aoSalvar, cancelar }) {
+export default function Lancamento({ api, diaInicial, movimento, despesa, aoSalvar, cancelar }) {
   const [dataDigitada, setData] = useState(null);
   useEffect(() => setData(null), [diaInicial]);
   const data = dataDigitada ?? (movimento ? "" : dataBR(diaInicial));
-  const [valor, setValor] = useState(""),
-    [descricao, setDescricao] = useState("");
-  const [categoria, setCategoria] = useState(categorias[0]),
+  const [valor, setValor] = useState(() => despesa ? editarValor(-despesa.valor) : ""),
+    [descricao, setDescricao] = useState(despesa?.descricao_despesa ?? "");
+  const [categoria, setCategoria] = useState(despesa?.categoria ?? categorias[0]),
     [confirmacao, setConfirmacao] = useState("");
   const chave = useRef(null);
   const [erro, setErro] = useState(""),
@@ -34,17 +34,17 @@ export default function Lancamento({ api, diaInicial, movimento, aoSalvar, cance
       } else {
         const quantia = centavos(valor);
         if (!quantia) throw Error("Informe um valor maior que zero.");
-        if (!chave.current) chave.current = randomUUID();
-        await api("/api/financeiro/despesas", {
-          method: "POST",
-          data: {
-            chave_criacao: chave.current,
-            descricao: descricao.trim(),
-            data: dia,
-            categoria,
-            valor_centavos: quantia,
-          },
-        });
+        const campos = { descricao: descricao.trim(), data: dia, categoria, valor_centavos: quantia };
+        if (despesa) {
+          await api("/api/financeiro/despesas/" + despesa.despesa_id, {
+            method: "PUT", data: { ...campos, versao: despesa.versao },
+          });
+        } else {
+          if (!chave.current) chave.current = randomUUID();
+          await api("/api/financeiro/despesas", {
+            method: "POST", data: { ...campos, chave_criacao: chave.current },
+          });
+        }
         setConfirmacao("Despesa de " + reais(quantia) + " salva em " + dataBR(dia) + ".");
         chave.current = null;
         setDescricao("");
@@ -62,7 +62,7 @@ export default function Lancamento({ api, diaInicial, movimento, aoSalvar, cance
   return (
     <View style={s.card}>
       <Text style={s.h2}>
-        {movimento ? movimento.categoria + " · " + movimento.descricao : "Despesas do dia"}
+        {movimento ? movimento.categoria + " · " + movimento.descricao : despesa ? "Editar despesa" : "Despesas do dia"}
       </Text>
       {movimento && (
         <Text style={s.text}>
@@ -88,7 +88,7 @@ export default function Lancamento({ api, diaInicial, movimento, aoSalvar, cance
           />
           <Opcoes
             label="Categoria"
-            lista={categorias.map((c) => [c, c])}
+            lista={[...new Set([...categorias, categoria])].map((c) => [c, c])}
             value={categoria}
             set={setCategoria}
             disabled={busy}
@@ -104,7 +104,7 @@ export default function Lancamento({ api, diaInicial, movimento, aoSalvar, cance
       <View style={s.row}>
         <Botao
           primary
-          text={movimento ? "Salvar lançamento" : "Salvar despesa"}
+          text={movimento ? "Salvar lançamento" : despesa ? "Salvar alterações" : "Salvar despesa"}
           disabled={busy}
           onPress={salvar}
         />

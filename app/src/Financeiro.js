@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Lancamento from "./Lancamento";
 import { useConsulta } from "./Operacao";
@@ -156,7 +156,7 @@ function Origens({ extrato }) {
   );
 }
 
-function Extrato({ dias, filtro, limpar }) {
+function Extrato({ dias, filtro, limpar, selecionarDespesa }) {
   const lista = filtro
     ? dias.filter((d) => d.data === filtro)
     : dias.filter((d) => d.itens.length).reverse();
@@ -193,6 +193,12 @@ function Extrato({ dias, filtro, limpar }) {
                   .filter(Boolean)
                   .join(" · ")}
               </Text>}
+              {!!i.despesa_id && <View style={s.row}>
+                <Botao text="Editar" accessibilityLabel={"Editar despesa " + i.descricao}
+                  onPress={() => selecionarDespesa(i, "editar")} />
+                <Botao text="Excluir" danger accessibilityLabel={"Excluir despesa " + i.descricao}
+                  onPress={() => selecionarDespesa(i, "excluir")} />
+              </View>}
             </View>
           ))}
         </View>
@@ -201,31 +207,59 @@ function Extrato({ dias, filtro, limpar }) {
   );
 }
 
+function ConfirmarExclusao({ despesa, api, aoExcluir, cancelar }) {
+  const [ocupado, setOcupado] = useState(false), [erro, setErro] = useState("");
+  const enviando = useRef(false);
+  async function confirmar() {
+    if (enviando.current) return;
+    enviando.current = true;
+    setOcupado(true);
+    setErro("");
+    try {
+      await api("/api/financeiro/despesas/" + despesa.despesa_id, {
+        method: "DELETE", data: { versao: despesa.versao },
+      });
+      aoExcluir(despesa.data);
+    } catch (e) { setErro(e.message); }
+    finally { enviando.current = false; setOcupado(false); }
+  }
+  return <View style={s.card}>
+    <Text style={s.h2}>Excluir esta despesa?</Text>
+    <Text style={s.text}>{despesa.descricao} · {reais(-despesa.valor)} · {dataBR(despesa.data)}</Text>
+    <Aviso text={erro} />
+    <View style={s.row}>
+      <Botao text="Manter despesa" disabled={ocupado} onPress={cancelar} />
+      <Botao text="Sim, excluir despesa" danger disabled={ocupado} onPress={confirmar} />
+    </View>
+  </View>;
+}
+
 export default function Financeiro({ api, diaInicial, ciclo }) {
   const [mes, setMes] = useState(diaInicial.slice(0, 7)),
     [filtro, setFiltro] = useState(null);
-  const [movimento, setMovimento] = useState(null);
+  const [selecao, setSelecao] = useState(null);
   const { dados, erro, recarregar } = useConsulta(api, "/api/financeiro?mes=" + mes, ciclo);
   function mudarMes(novo) {
     setMes(novo);
     setFiltro(null);
   }
   function aposSalvar(dia) {
-    setMovimento(null);
+    setSelecao(null);
     setMes(dia.slice(0, 7));
     setFiltro(dia);
     recarregar();
   }
-  if (movimento)
-    return (
-      <Lancamento
-        key={movimento.id}
-        api={api}
-        movimento={movimento}
-        cancelar={() => setMovimento(null)}
-        aoSalvar={aposSalvar}
-      />
-    );
+  function cancelar() {
+    setSelecao(null);
+    recarregar();
+  }
+  if (selecao) {
+    const { item, acao } = selecao;
+    if (acao === "excluir") return <ConfirmarExclusao despesa={item} api={api} aoExcluir={aposSalvar} cancelar={cancelar} />;
+    return <Lancamento key={item.chave ?? item.id} api={api} diaInicial={item.data}
+      movimento={acao === "datar" ? item : null} despesa={acao === "editar" ? item : null}
+      cancelar={cancelar} aoSalvar={aposSalvar} />;
+  }
   const diaDaDespesa = filtro || [diaInicial, hoje()].find((d) => d.startsWith(mes)) || mes + "-01";
   const dias = dados ? agruparPorDia(mes, dados.extrato) : [];
   const periodo = dados?.historico.find((m) => m.mes === mes);
@@ -277,7 +311,7 @@ export default function Financeiro({ api, diaInicial, ciclo }) {
       {periodo && (
         <>
           <GraficoDiario dias={dias} selecionado={filtro} selecionar={setFiltro} />
-          <Extrato dias={dias} filtro={filtro} limpar={() => setFiltro(null)} />
+          <Extrato dias={dias} filtro={filtro} limpar={() => setFiltro(null)} selecionarDespesa={(item, acao) => setSelecao({ item, acao })} />
           <Origens extrato={dados.extrato} />
           <Historico meses={dados.historico} selecionar={mudarMes} />
           {!!dados.sem_data.length && (
@@ -292,7 +326,7 @@ export default function Financeiro({ api, diaInicial, ciclo }) {
                   text={
                     i.descricao + " · Festa #" + i.festa_id + " · " + i.categoria + " · " + reais(i.valor)
                   }
-                  onPress={() => setMovimento(i)}
+                  onPress={() => setSelecao({ item: i, acao: "datar" })}
                 />
               ))}
             </View>

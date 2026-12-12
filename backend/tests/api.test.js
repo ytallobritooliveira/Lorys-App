@@ -628,6 +628,37 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal(grande.descricao, "Grande");
     assert.equal((await ok("PUT", estoque + "/" + padrao.id, { ...grande, descricao: undefined })).descricao, "Grande");
   });
+  await t.test("editar e excluir despesas atualiza o caixa e protege contra versões antigas e reenvios", async () => {
+    const base = "/api/financeiro/despesas";
+    const p = { data: "2130-12-31", categoria: "Gasolina", valor_centavos: 7350, chave_criacao: randomUUID() };
+    const { id } = await ok("POST", base, p);
+    const path = base + "/" + id;
+    const painel = mes => ok("GET", "/api/financeiro?mes=" + mes);
+    const dez = await painel("2130-12");
+    assert.equal(dez.extrato[0].despesa_id, id);
+    assert.equal(dez.extrato[0].descricao_despesa, null);
+    const edicao = { versao: dez.extrato[0].versao, data: "2131-01-01", descricao: "Lona", categoria: "Manutenção", valor_centavos: 8900 };
+    assert.equal((await req("PUT", path, edicao, null)).status, 401);
+    assert.equal((await req("DELETE", path, edicao, null)).status, 401);
+    assert.equal((await req("PUT", path, { ...edicao, valor_centavos: 0 })).status, 400);
+    const salva = await ok("PUT", path, edicao);
+    assert.equal((await req("PUT", path, edicao)).status, 409);
+    assert.equal((await req("DELETE", path, { versao: edicao.versao })).status, 409);
+    const jan = await painel("2131-01");
+    assert.deepEqual(jan.historico.slice(-2), [
+      { mes: "2130-12", entradas: 0, saidas: 0 }, { mes: "2131-01", entradas: 0, saidas: 8900 },
+    ]);
+    assert.equal(jan.extrato[0].descricao_despesa, "Lona");
+    assert.equal(jan.extrato[0].categoria, "Manutenção");
+    assert.deepEqual((await painel("2130-12")).extrato, []);
+    await ok("DELETE", path, { versao: salva.versao });
+    await ok("DELETE", path, { versao: salva.versao });
+    assert.equal((await req("POST", base, p)).status, 409);
+    assert.equal((await req("PUT", path, { ...edicao, versao: salva.versao })).status, 404);
+    const final = await painel("2131-01");
+    assert.deepEqual(final.extrato, []);
+    assert.equal(final.historico.at(-1).saidas, 0);
+  });
   await t.test("mudança da versão de login invalida o token", async () => {
     await linhas("UPDATE usuario SET versao_login=versao_login+1 RETURNING id");
     assert.equal((await req("GET", estoque)).status, 401);
