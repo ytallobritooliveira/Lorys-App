@@ -14,6 +14,14 @@ export const hoje = () => civil().slice(0, 10);
 export function dataBR(d) {
   return d.slice(0, 10).split("-").reverse().join("/");
 }
+export function dataISO(valor) {
+  const partes = /^(\d{2})\/(\d{2})\/([1-9]\d{3})$/.exec(valor);
+  if (!partes) throw Error("Informe a data no formato DD/MM/AAAA.");
+  const iso = partes[3] + "-" + partes[2] + "-" + partes[1];
+  const dia = new Date(iso + "T12:00:00Z");
+  if (!Number.isFinite(+dia) || dia.toISOString().slice(0, 10) !== iso) throw Error("Dia inválido.");
+  return iso;
+}
 export function trocarMes(m, n) {
   const [ano, mes] = m.split("-").map(Number);
   return new Date(Date.UTC(ano, mes - 1 + n, 1, 12)).toISOString().slice(0, 7);

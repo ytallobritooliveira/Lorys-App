@@ -559,6 +559,106 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal((await req("PUT", check + "/desconhecida", { feito: true })).status, 409);
     assert.equal((await req("PUT", check + "/lona", { feito: "true" })).status, 400);
   });
+  await t.test("caixa por data real, despesas idempotentes, saldos e remoção dos lançamentos ao excluir a festa", async () => {
+    const painel = mes => ok("GET", "/api/financeiro?mes=" + mes);
+    const rotaDespesa = "/api/financeiro/despesas";
+    assert.equal((await req("GET", "/api/financeiro?mes=2040-02", undefined, null)).status, 401);
+    assert.equal((await req("POST", rotaDespesa, {}, null)).status, 401);
+    assert.equal((await req("GET", "/api/financeiro?mes=2040-00")).status, 400);
+    const payload = { ...festa(outro.id, "2140-03-01T15:00:00-03:00", "2140-03-01T18:00:00-03:00"),
+      cliente_nome: "Lia", valor_total_centavos: 30000, sinal_centavos: 7000, data_sinal: "2139-12-31", forma_pagamento: "Pix" };
+    let a = await ok("POST", agenda, payload);
+    await ok("POST", agenda, payload);
+    let dez = await painel("2139-12");
+    assert.equal(dez.extrato.length, 1);
+    assert.deepEqual([dez.extrato[0].categoria, dez.extrato[0].descricao, dez.extrato[0].valor, dez.extrato[0].data],
+      ["Sinal", "Lia", 7000, "2139-12-31"]);
+    assert.equal((await painel("2140-03")).previsto.a_receber, 23000);
+    a = await ok("PUT", agenda + "/" + a.id, { ...a, sinal_centavos: 10000, pago: true,
+      data_sinal: "2140-01-02", data_pagamento: "2140-02-19" });
+    a = await ok("PUT", agenda + "/" + a.id, { ...a, observacoes: "Correção de endereço" });
+    const gasto = { data: "2140-02-19", categoria: "Gasolina", descricao: "Entrega", valor_centavos: 4100, chave_criacao: randomUUID() };
+    assert.equal((await req("POST", rotaDespesa, { ...gasto, data: "2140-02-30" })).status, 400);
+    const duplicados = await Promise.all([ok("POST", rotaDespesa, gasto), ok("POST", rotaDespesa, gasto)]);
+    assert.equal(duplicados[0].id, duplicados[1].id);
+    assert.equal((await req("POST", rotaDespesa, { ...gasto, valor_centavos: 10 })).status, 409);
+    const fev = await painel("2140-02");
+    assert.equal(fev.historico.length, 6);
+    assert.deepEqual(fev.historico.slice(-3), [
+      { mes: "2139-12", entradas: 7000, saidas: 0 }, { mes: "2140-01", entradas: 3000, saidas: 0 },
+      { mes: "2140-02", entradas: 20000, saidas: 4100 },
+    ]);
+    assert.deepEqual(fev.extrato.map(i => i.valor).sort((a,b)=>a-b), [-4100,20000]);
+    assert.deepEqual(fev.extrato.filter(i=>i.valor>0).map(i=>[i.forma,i.origem,i.festa_id]), [["Pix","manual",a.id]]);
+    assert.equal((await painel("2140-03")).previsto.a_receber, 0);
+    a = await ok("PUT", agenda + "/" + a.id, { ...a, pago: false, data_pagamento: "2140-04-02" });
+    await ok("DELETE", agenda + "/" + a.id, { versao: a.versao });
+    assert.deepEqual((await painel("2140-04")).extrato, []);
+    assert.deepEqual((await painel("2139-12")).extrato, []);
+    const depois = await painel("2140-02");
+    assert.deepEqual(depois.extrato.map(i => i.valor), [-4100]);
+    assert.deepEqual(depois.historico.at(-1), { mes: "2140-02", entradas: 0, saidas: 4100 });
+    assert.equal((await painel("2140-03")).previsto.festas_confirmadas, 0);
+
+    const antiga = await ok("POST", agenda, { ...payload, chave_criacao: randomUUID(), data_sinal: undefined });
+    const pendente = (await painel("2140-03")).sem_data.find(i => i.festa_id === antiga.id);
+    assert.ok(pendente);
+    const rotaData = "/api/financeiro/movimentos/" + pendente.id + "/data";
+    assert.equal((await req("PUT", rotaData, { data: "2140-02-29" }, null)).status, 401);
+    await ok("PUT", rotaData, { data: "2140-02-29" });
+    await ok("PUT", rotaData, { data: "2140-02-29" });
+    assert.equal((await req("PUT", rotaData, { data: "2140-03-01" })).status, 409);
+    assert.equal((await painel("2140-02")).historico.at(-1).entradas, 7000);
+    const outra = await ok("POST", agenda, { ...payload, status: "pendente", chave_criacao: randomUUID(), data_sinal: undefined });
+    const marco = await painel("2140-03");
+    assert.equal(marco.previsto.festas_no_mes, 2);
+    assert.equal(marco.previsto.festas_confirmadas, 1);
+    assert.equal(marco.previsto.pedidos_pendentes, 1);
+    assert.equal(marco.previsto.contratado, 30000);
+    assert.ok(marco.sem_data.some(i => i.festa_id === outra.id));
+    await ok("DELETE", agenda + "/" + outra.id, { versao: outra.versao });
+    assert.ok(!(await painel("2140-03")).sem_data.some(i => i.festa_id === outra.id));
+    const opcional = { ...gasto, descricao: undefined, chave_criacao: randomUUID() };
+    const salvo = await ok("POST", rotaDespesa, opcional);
+    assert.equal((await ok("POST", rotaDespesa, { ...opcional, descricao: "   " })).id, salvo.id);
+    assert.ok((await painel("2140-02")).extrato.some(i => i.descricao === "Gasolina" && i.valor === -4100));
+    const padrao = await ok("POST", estoque, { ...modelo, nome: "Modelo único", descricao: undefined });
+    assert.equal(padrao.descricao, "Padrão");
+    const grande = await ok("PUT", estoque + "/" + padrao.id, { ...padrao, descricao: "Grande" });
+    assert.equal(grande.descricao, "Grande");
+    assert.equal((await ok("PUT", estoque + "/" + padrao.id, { ...grande, descricao: undefined })).descricao, "Grande");
+  });
+  await t.test("editar e excluir despesas atualiza o caixa e protege contra versões antigas e reenvios", async () => {
+    const base = "/api/financeiro/despesas";
+    const p = { data: "2130-12-31", categoria: "Gasolina", valor_centavos: 7350, chave_criacao: randomUUID() };
+    const { id } = await ok("POST", base, p);
+    const path = base + "/" + id;
+    const painel = mes => ok("GET", "/api/financeiro?mes=" + mes);
+    const dez = await painel("2130-12");
+    assert.equal(dez.extrato[0].despesa_id, id);
+    assert.equal(dez.extrato[0].descricao_despesa, null);
+    const edicao = { versao: dez.extrato[0].versao, data: "2131-01-01", descricao: "Lona", categoria: "Manutenção", valor_centavos: 8900 };
+    assert.equal((await req("PUT", path, edicao, null)).status, 401);
+    assert.equal((await req("DELETE", path, edicao, null)).status, 401);
+    assert.equal((await req("PUT", path, { ...edicao, valor_centavos: 0 })).status, 400);
+    const salva = await ok("PUT", path, edicao);
+    assert.equal((await req("PUT", path, edicao)).status, 409);
+    assert.equal((await req("DELETE", path, { versao: edicao.versao })).status, 409);
+    const jan = await painel("2131-01");
+    assert.deepEqual(jan.historico.slice(-2), [
+      { mes: "2130-12", entradas: 0, saidas: 0 }, { mes: "2131-01", entradas: 0, saidas: 8900 },
+    ]);
+    assert.equal(jan.extrato[0].descricao_despesa, "Lona");
+    assert.equal(jan.extrato[0].categoria, "Manutenção");
+    assert.deepEqual((await painel("2130-12")).extrato, []);
+    await ok("DELETE", path, { versao: salva.versao });
+    await ok("DELETE", path, { versao: salva.versao });
+    assert.equal((await req("POST", base, p)).status, 409);
+    assert.equal((await req("PUT", path, { ...edicao, versao: salva.versao })).status, 404);
+    const final = await painel("2131-01");
+    assert.deepEqual(final.extrato, []);
+    assert.equal(final.historico.at(-1).saidas, 0);
+  });
   await t.test("mudança da versão de login invalida o token", async () => {
     await linhas("UPDATE usuario SET versao_login=versao_login+1 RETURNING id");
     assert.equal((await req("GET", estoque)).status, 401);

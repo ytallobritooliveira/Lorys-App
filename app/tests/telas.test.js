@@ -33,11 +33,24 @@ test("formulário de estoque envia manutenção e categoria ao salvar",async()=>
   await render(<FormEstoque item={{nome:"Barraca",descricao:"Pipoca",id:"1",ativa:true,
     precisa_monitor:false,categoria:"barraca",qtd_total:3,qtd_manutencao:0,versao:2}} salvar={salvar} voltar={jest.fn()}/>);
   await fireEvent.changeText(screen.getByLabelText("Em manutenção"),"1");
-  await fireEvent.press(screen.getByLabelText("Salvar variação"));
+  await fireEvent.press(screen.getByLabelText("Salvar item"));
   expect(salvar).toHaveBeenCalledWith(expect.objectContaining({qtd_manutencao:1,categoria:"barraca",versao:2}));
 });
 test("o fim é exclusivo e a data inválida não é normalizada silenciosamente",()=>{
   expect(diasDaFesta({...festa,fim:"2030-06-01T00:00:00-03:00"},"2030-06-01")).toBe(false);
   expect(()=>instante("31/02/2030","10:00")).toThrow();
   expect(instante("01/06/2030","10:00")).toBe("2030-06-01T13:00:00.000Z");
+});
+
+test("novo item abre com modelo Padrão, permite personalizar e aceita o campo vazio", async () => {
+  const salvar = jest.fn().mockResolvedValue(null);
+  await render(<FormEstoque salvar={salvar} voltar={jest.fn()} />);
+  const modelo = screen.getByLabelText("Tamanho ou modelo");
+  expect(modelo.props.value).toBe("Padrão");
+  await fireEvent.changeText(modelo, "8 × 4 m");
+  await fireEvent.press(screen.getByLabelText("Salvar item"));
+  expect(salvar).toHaveBeenLastCalledWith(expect.objectContaining({ descricao: "8 × 4 m" }));
+  await fireEvent.changeText(modelo, " ");
+  await fireEvent.press(screen.getByLabelText("Salvar item"));
+  expect(salvar).toHaveBeenLastCalledWith(expect.objectContaining({ descricao: "Padrão" }));
 });

@@ -7,7 +7,7 @@ export default function FormEstoque({ item, salvar, excluir, voltar }) {
   const [confirmarExclusao, setConfirmarExclusao] = useState(false);
   const [p, setP] = useState(() => ({
     nome: item?.nome || "",
-    descricao: item?.descricao || "",
+    descricao: item?.descricao || "Padrão",
     qtd_total: String(item?.qtd_total ?? 1),
     qtd_manutencao: String(item?.qtd_manutencao ?? 0),
     categoria: item?.categoria || "outro",
@@ -33,6 +33,7 @@ export default function FormEstoque({ item, salvar, excluir, voltar }) {
     try {
       await salvar({
         ...p,
+        descricao: p.descricao.trim() || "Padrão",
         qtd_total: inteiro(p.qtd_total, "Total"),
         qtd_manutencao: inteiro(p.qtd_manutencao, "Manutenção"),
         preco_base_centavos: centavos(p.base),
@@ -46,7 +47,7 @@ export default function FormEstoque({ item, salvar, excluir, voltar }) {
   }
   return (
     <>
-      <Text style={s.title}>{item ? "Editar estoque" : "Nova variação"}</Text>
+      <Text style={s.title}>{item ? "Editar estoque" : "Novo item"}</Text>
       <View style={s.card}>
         {campo("nome", "Brinquedo")}
         {campo("descricao", "Tamanho ou modelo")}
@@ -93,7 +94,7 @@ export default function FormEstoque({ item, salvar, excluir, voltar }) {
       </View>
       <Aviso text={erro} />
       <Botao
-        text={busy ? "Salvando…" : "Salvar variação"}
+        text={busy ? "Salvando…" : "Salvar item"}
         primary
         disabled={busy}
         onPress={enviar}

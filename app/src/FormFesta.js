@@ -5,7 +5,7 @@ import Endereco, { camposVazios, montarEndereco } from "./Endereco";
 import { randomUUID } from "expo-crypto";
 import { Campo, Botao, Opcoes, Aviso, s } from "./ui";
 import {
-  civil,
+  civil, hoje, dataISO,
   dataBR,
   instante,
   inteiro,
@@ -34,6 +34,8 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
       sinal: editarValor(festa?.sinal_centavos),
       pago: festa?.pago || false,
       forma: festa?.forma_pagamento || "",
+      dataSinal: dataBR(hoje()),
+      dataPagamento: dataBR(hoje()),
     };
   });
   const [partes, setPartes] = useState(camposVazios);
@@ -63,6 +65,16 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
     (n, v) => n + (v.precisa_monitor ? Number(itens[v.id]) || 0 : 0),
     0,
   );
+  const recebidoAntes = festa?.pago ? festa.valor_total_centavos : (festa?.sinal_centavos || 0);
+  // A data acompanha só o valor que mudou. Alterações de endereço ou horário não lançam dinheiro.
+  let diferenca = 0, novoSinal = 0;
+  try {
+    const sinal = centavos(dados.sinal) || 0;
+    diferenca = (dados.pago ? centavos(dados.total) || 0 : sinal) - recebidoAntes;
+    novoSinal = Math.max(0, Math.min(diferenca, sinal - recebidoAntes));
+  } catch {
+    // O formulário valida o valor completo ao salvar, inclusive enquanto o campo está sendo digitado.
+  }
   async function enviar() {
     if (busy) return;
     setErro("");
@@ -97,6 +109,8 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
         sinal_centavos: centavos(dados.sinal) || 0,
         pago: dados.pago,
         forma_pagamento: dados.forma,
+        data_sinal: novoSinal > 0 ? dataISO(dados.dataSinal) : undefined,
+        data_pagamento: diferenca !== novoSinal ? dataISO(dados.dataPagamento) : undefined,
         versao: festa?.versao,
         chave_criacao: chave,
       };
@@ -180,6 +194,10 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
             [true, "Pago"],
           ]}
         />
+        {novoSinal > 0 && campo("dataSinal", "Dia em que o sinal entrou", { placeholder: "DD/MM/AAAA" })}
+        {diferenca !== novoSinal && campo("dataPagamento",
+          diferenca < 0 ? "Dia da devolução ou correção" : "Dia em que o pagamento entrou", { placeholder: "DD/MM/AAAA" })}
+        {diferenca < 0 && <Text style={s.muted}>A redução do valor recebido será lançada como saída no caixa.</Text>}
         {campo("obs", "Observações", { multiline: true })}
       </View>
       <Aviso text={erro} />

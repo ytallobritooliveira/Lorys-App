@@ -49,7 +49,7 @@ function salvar(chave, p) {
     const anterior = chave ? await obter(chave, t) : null;
     if (anterior) conferirVersao(anterior, p.versao);
     const nome = texto(p.nome, "o nome", 255, true);
-    const descricao = texto(p.descricao, "a variação", 255, true);
+    const descricao = texto(p.descricao ?? anterior?.descricao ?? "", "o tamanho ou modelo", 255) || "Padrão";
     const qtd = numero(p.qtd_total, "Estoque total");
     const manut = numero(p.qtd_manutencao, "Manutenção");
     exigir(manut <= qtd, "A manutenção ultrapassa o estoque total.");

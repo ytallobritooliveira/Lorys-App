@@ -166,7 +166,7 @@ export function Detalhe({ a, editar, situacao, excluir, voltar, busy, api }) {
       {pedir ? (
         <View style={s.card}>
           <Text style={s.text} accessibilityLiveRegion="polite">
-            Excluir definitivamente a festa de {a.cliente_nome} e seus itens?
+            Excluir definitivamente a festa de {a.cliente_nome} e seus lançamentos financeiros?
           </Text>
           <View style={s.row}>
             <Botao
