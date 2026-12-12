@@ -336,7 +336,7 @@ function Gestao() {
             <View style={s.between}>
               <Text style={s.title}>Estoque</Text>
               <Botao
-                text="+ Variação"
+                text="Novo item"
                 primary
                 onPress={() => ir("formEstoque")}
               />
@@ -344,7 +344,7 @@ function Gestao() {
             <Campo label="Buscar no estoque" value={busca} set={setBusca} />
             {estoque.length === 0 && (
               <Text style={s.muted}>
-                Cadastre a primeira variação para criar festas.
+                Cadastre o primeiro item para criar festas.
               </Text>
             )}
             {estoque

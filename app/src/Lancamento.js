@@ -33,7 +33,7 @@ export default function Lancamento({ api, diaInicial, movimento, aoSalvar, cance
         });
       } else {
         const quantia = centavos(valor);
-        if (!quantia || !descricao.trim()) throw Error("Informe a descrição e um valor maior que zero.");
+        if (!quantia) throw Error("Informe um valor maior que zero.");
         if (!chave.current) chave.current = randomUUID();
         await api("/api/financeiro/despesas", {
           method: "POST",
@@ -78,7 +78,7 @@ export default function Lancamento({ api, diaInicial, movimento, aoSalvar, cance
       />
       {!movimento && (
         <>
-          <Campo label="Descrição da despesa" value={descricao} set={setDescricao} editable={!busy} />
+          <Campo label="Descrição da despesa (opcional)" value={descricao} set={setDescricao} editable={!busy} />
           <Campo
             label="Valor da despesa (R$)"
             value={valor}

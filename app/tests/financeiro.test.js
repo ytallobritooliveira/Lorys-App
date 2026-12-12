@@ -21,7 +21,7 @@ const painel = {
     { chave: "d-1", data: "2032-02-15", valor: -4100, descricao: "Entrega", categoria: "Gasolina" },
   ],
   sem_data: [{ id: "3", descricao: "Rosa", festa_id: "5", categoria: "Pagamento", valor: 2000 }],
-  previsto: { contratado: 30000, a_receber: 20000, sem_preco: 0 },
+  previsto: { festas_no_mes: 3, festas_confirmadas: 2, pedidos_pendentes: 1, contratado: 30000, a_receber: 20000, sem_preco: 0 },
 };
 function vazio(mes) {
   return { ...painel, extrato: [], historico: [{ mes, entradas: 0, saidas: 0 }], sem_data: [] };
@@ -30,6 +30,9 @@ test("dashboard exibe caixa, origem e extrato; um toque na barra filtra o dia e 
   const api = jest.fn(async (path) => (path.endsWith("02") ? painel : vazio("2032-03")));
   await render(<Financeiro diaInicial="2032-02-18" api={api} />);
   expect(await screen.findByText(/R\$\s*59,00/)).toBeTruthy();
+  expect(screen.getByText("Festas do mês · 3")).toBeTruthy();
+  expect(screen.getByText("Confirmadas · 2")).toBeTruthy();
+  expect(screen.getByText("Pedidos pendentes · 1")).toBeTruthy();
   expect(screen.getByText("Pedidos do site")).toBeTruthy();
   expect(screen.getByText("Sinal · Festa #7 · Pedido do site · Pix")).toBeTruthy();
   await fireEvent.press(screen.getByLabelText(/^29\/02\/2032, entradas/));
@@ -50,7 +53,6 @@ test("despesa registra valor em centavos com data escolhida e abre o extrato des
   await render(<Financeiro diaInicial="2032-02-18" api={api} />);
   expect(screen.getByDisplayValue("18/02/2032")).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText("Data do lançamento"), "30/02/2032");
-  await fireEvent.changeText(screen.getByLabelText("Descrição da despesa"), "Diária João");
   await fireEvent.changeText(screen.getByLabelText("Valor da despesa (R$)"), "140,50");
   await fireEvent.press(screen.getByLabelText("Monitor"));
   await fireEvent.press(screen.getByLabelText("Salvar despesa"));
@@ -63,7 +65,7 @@ test("despesa registra valor em centavos com data escolhida e abre o extrato des
       chave_criacao: "12345678-1234-4234-a234-123456789abc",
       categoria: "Monitor",
       data: "2032-03-02",
-      descricao: "Diária João",
+      descricao: "",
       valor_centavos: 14050,
     },
   });
@@ -162,7 +164,7 @@ test("a agenda lança a despesa no dia selecionado e o financeiro a exibe como s
   const data = dia.props.accessibilityLabel;
   await fireEvent.press(dia);
   expect(screen.getByDisplayValue(data)).toBeTruthy();
-  await fireEvent.changeText(screen.getByLabelText("Descrição da despesa"), "Combustível da entrega");
+  await fireEvent.changeText(screen.getByLabelText("Descrição da despesa (opcional)"), "Combustível da entrega");
   await fireEvent.changeText(screen.getByLabelText("Valor da despesa (R$)"), "72,60");
   await fireEvent.press(screen.getByLabelText("Salvar despesa"));
   expect(await screen.findByText(/72,60 salva em/)).toBeTruthy();
@@ -185,13 +187,13 @@ test("reenvio conserva a chave da despesa e um novo lançamento ganha outra chav
     return { id: "1" };
   });
   await render(<Financeiro api={api} diaInicial="2032-03-09" />);
-  await fireEvent.changeText(screen.getByLabelText("Descrição da despesa"), "Gasolina");
+  await fireEvent.changeText(screen.getByLabelText("Descrição da despesa (opcional)"), "Gasolina");
   await fireEvent.changeText(screen.getByLabelText("Valor da despesa (R$)"), "70");
   await fireEvent.press(screen.getByLabelText("Salvar despesa"));
   expect(screen.getByDisplayValue("Gasolina")).toBeTruthy();
   expect(screen.getByText("Resposta perdida")).toBeTruthy();
   await fireEvent.press(screen.getByLabelText("Salvar despesa"));
-  await fireEvent.changeText(screen.getByLabelText("Descrição da despesa"), "Sabão");
+  await fireEvent.changeText(screen.getByLabelText("Descrição da despesa (opcional)"), "Sabão");
   await fireEvent.changeText(screen.getByLabelText("Valor da despesa (R$)"), "20");
   await fireEvent.press(screen.getByLabelText("Salvar despesa"));
   expect(gravacoes[0]).toEqual(gravacoes[1]);

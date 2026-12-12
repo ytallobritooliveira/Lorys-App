@@ -33,7 +33,7 @@ async function painel(mes) {
       SELECT data, valor, tipo AS categoria, cliente AS descricao, origem, forma, festa_id::text, 'f-'||id AS chave
       FROM movimento_festa, limites WHERE data >= inicio - interval '5 months' AND data < fim
       UNION ALL
-      SELECT data,-valor_centavos,categoria,descricao,NULL,NULL,NULL,'d-'||id
+      SELECT data,-valor_centavos,categoria,coalesce(descricao,categoria),NULL,NULL,NULL,'d-'||id
       FROM despesas, limites WHERE data >= inicio - interval '5 months' AND data < fim
     ), meses AS (
       SELECT serie::date AS inicio FROM limites, generate_series(inicio - interval '5 months', inicio, interval '1 month') serie
@@ -44,10 +44,12 @@ async function painel(mes) {
       FROM meses m LEFT JOIN movimentos v ON v.data >= m.inicio AND v.data < m.inicio + interval '1 month'
       GROUP BY m.inicio
     ), previsto AS (
-      SELECT coalesce(sum(valor_total_centavos),0) AS contratado,
-        coalesce(sum(valor_total_centavos-sinal_centavos) FILTER (WHERE NOT pago),0) AS a_receber,
-        count(*) FILTER (WHERE valor_total_centavos IS NULL) AS sem_preco
-      FROM agendamento a CROSS JOIN limites l WHERE a.status='confirmado'
+      SELECT count(*) AS festas_no_mes, count(*) FILTER (WHERE status='confirmado') AS festas_confirmadas,
+        count(*) FILTER (WHERE status='pendente') AS pedidos_pendentes,
+        coalesce(sum(valor_total_centavos) FILTER (WHERE status='confirmado'),0) AS contratado,
+        coalesce(sum(valor_total_centavos-sinal_centavos) FILTER (WHERE status='confirmado' AND NOT pago),0) AS a_receber,
+        count(*) FILTER (WHERE status='confirmado' AND valor_total_centavos IS NULL) AS sem_preco
+      FROM agendamento a CROSS JOIN limites l WHERE a.status IN ('confirmado','pendente')
         AND a.inicio >= (l.inicio::timestamp AT TIME ZONE 'America/Sao_Paulo')
         AND a.inicio < (l.fim AT TIME ZONE 'America/Sao_Paulo')
     )
@@ -71,7 +73,7 @@ async function datar(chave, data) {
 
 async function despesa(p) {
   const data = dataCivil(p.data);
-  const descricao = texto(p.descricao, "a descrição", 200, true);
+  const descricao = texto(p.descricao ?? "", "a descrição", 200) || null;
   const categoria = texto(p.categoria, "a categoria", 60, true);
   const valor = numero(p.valor_centavos, "Valor", 1);
   exigir(
@@ -89,7 +91,7 @@ async function despesa(p) {
     if (linha) return linha;
     const [anterior] = await linhas(
       `SELECT id FROM despesas WHERE chave_criacao=$1 AND data=$2 AND
-      descricao=$3 AND categoria=$4 AND valor_centavos=$5`,
+      descricao IS NOT DISTINCT FROM $3 AND categoria=$4 AND valor_centavos=$5`,
       [p.chave_criacao, data, descricao, categoria, valor],
       t,
     );

@@ -559,7 +559,7 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal((await req("PUT", check + "/desconhecida", { feito: true })).status, 409);
     assert.equal((await req("PUT", check + "/lona", { feito: "true" })).status, 400);
   });
-  await t.test("caixa por data real, despesas idempotentes, saldos e histórico após exclusão", async () => {
+  await t.test("caixa por data real, despesas idempotentes, saldos e remoção dos lançamentos ao excluir a festa", async () => {
     const painel = mes => ok("GET", "/api/financeiro?mes=" + mes);
     const rotaDespesa = "/api/financeiro/despesas";
     assert.equal((await req("GET", "/api/financeiro?mes=2040-02", undefined, null)).status, 401);
@@ -593,8 +593,12 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal((await painel("2140-03")).previsto.a_receber, 0);
     a = await ok("PUT", agenda + "/" + a.id, { ...a, pago: false, data_pagamento: "2140-04-02" });
     await ok("DELETE", agenda + "/" + a.id, { versao: a.versao });
-    assert.equal((await painel("2140-04")).extrato[0].valor, -20000);
-    assert.equal((await painel("2139-12")).extrato[0].descricao, "Lia");
+    assert.deepEqual((await painel("2140-04")).extrato, []);
+    assert.deepEqual((await painel("2139-12")).extrato, []);
+    const depois = await painel("2140-02");
+    assert.deepEqual(depois.extrato.map(i => i.valor), [-4100]);
+    assert.deepEqual(depois.historico.at(-1), { mes: "2140-02", entradas: 0, saidas: 4100 });
+    assert.equal((await painel("2140-03")).previsto.festas_confirmadas, 0);
 
     const antiga = await ok("POST", agenda, { ...payload, chave_criacao: randomUUID(), data_sinal: undefined });
     const pendente = (await painel("2140-03")).sem_data.find(i => i.festa_id === antiga.id);
@@ -604,7 +608,25 @@ test("API de gestão com PostgreSQL", async (t) => {
     await ok("PUT", rotaData, { data: "2140-02-29" });
     await ok("PUT", rotaData, { data: "2140-02-29" });
     assert.equal((await req("PUT", rotaData, { data: "2140-03-01" })).status, 409);
-    assert.equal((await painel("2140-02")).historico.at(-1).entradas, 27000);
+    assert.equal((await painel("2140-02")).historico.at(-1).entradas, 7000);
+    const outra = await ok("POST", agenda, { ...payload, status: "pendente", chave_criacao: randomUUID(), data_sinal: undefined });
+    const marco = await painel("2140-03");
+    assert.equal(marco.previsto.festas_no_mes, 2);
+    assert.equal(marco.previsto.festas_confirmadas, 1);
+    assert.equal(marco.previsto.pedidos_pendentes, 1);
+    assert.equal(marco.previsto.contratado, 30000);
+    assert.ok(marco.sem_data.some(i => i.festa_id === outra.id));
+    await ok("DELETE", agenda + "/" + outra.id, { versao: outra.versao });
+    assert.ok(!(await painel("2140-03")).sem_data.some(i => i.festa_id === outra.id));
+    const opcional = { ...gasto, descricao: undefined, chave_criacao: randomUUID() };
+    const salvo = await ok("POST", rotaDespesa, opcional);
+    assert.equal((await ok("POST", rotaDespesa, { ...opcional, descricao: "   " })).id, salvo.id);
+    assert.ok((await painel("2140-02")).extrato.some(i => i.descricao === "Gasolina" && i.valor === -4100));
+    const padrao = await ok("POST", estoque, { ...modelo, nome: "Modelo único", descricao: undefined });
+    assert.equal(padrao.descricao, "Padrão");
+    const grande = await ok("PUT", estoque + "/" + padrao.id, { ...padrao, descricao: "Grande" });
+    assert.equal(grande.descricao, "Grande");
+    assert.equal((await ok("PUT", estoque + "/" + padrao.id, { ...grande, descricao: undefined })).descricao, "Grande");
   });
   await t.test("mudança da versão de login invalida o token", async () => {
     await linhas("UPDATE usuario SET versao_login=versao_login+1 RETURNING id");

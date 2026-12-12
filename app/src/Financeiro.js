@@ -183,7 +183,7 @@ function Extrato({ dias, filtro, limpar }) {
                   {reais(Math.abs(i.valor))}
                 </Text>
               </View>
-              <Text style={s.muted}>
+              {(i.festa_id || i.descricao !== i.categoria) && <Text style={s.muted}>
                 {[
                   i.categoria,
                   i.festa_id && "Festa #" + i.festa_id,
@@ -192,7 +192,7 @@ function Extrato({ dias, filtro, limpar }) {
                 ]
                   .filter(Boolean)
                   .join(" · ")}
-              </Text>
+              </Text>}
             </View>
           ))}
         </View>
@@ -261,6 +261,16 @@ export default function Financeiro({ api, diaInicial, ciclo }) {
               </View>
             ))}
           </View>
+          <View style={s.card}>
+            <Text style={s.h2}>Festas do mês · {dados.previsto.festas_no_mes ?? "—"}</Text>
+            <Text style={s.label}>Confirmadas · {dados.previsto.festas_confirmadas ?? "—"}</Text>
+            <Text style={s.muted}>Pedidos pendentes · {dados.previsto.pedidos_pendentes ?? "—"}</Text>
+            <Text style={s.text}>Contratado nas confirmadas · {reais(dados.previsto.contratado)}</Text>
+            <Text style={s.text}>A receber · {reais(dados.previsto.a_receber)}</Text>
+            {!!dados.previsto.sem_preco && (
+              <Text style={s.muted}>Festas com preço a combinar: {dados.previsto.sem_preco}</Text>
+            )}
+          </View>
         </>
       )}
       <Lancamento api={api} diaInicial={diaDaDespesa} aoSalvar={aposSalvar} />
@@ -270,14 +280,6 @@ export default function Financeiro({ api, diaInicial, ciclo }) {
           <Extrato dias={dias} filtro={filtro} limpar={() => setFiltro(null)} />
           <Origens extrato={dados.extrato} />
           <Historico meses={dados.historico} selecionar={mudarMes} />
-          <View style={s.card}>
-            <Text style={s.h2}>Festas confirmadas do mês</Text>
-            <Text style={s.text}>Contratado · {reais(dados.previsto.contratado)}</Text>
-            <Text style={s.text}>A receber · {reais(dados.previsto.a_receber)}</Text>
-            {!!dados.previsto.sem_preco && (
-              <Text style={s.muted}>Festas com preço a combinar: {dados.previsto.sem_preco}</Text>
-            )}
-          </View>
           {!!dados.sem_data.length && (
             <View style={s.card}>
               <Text style={s.h2}>Lançamentos sem data</Text>
