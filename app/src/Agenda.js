@@ -163,35 +163,9 @@ export function Detalhe({ a, editar, situacao, excluir, voltar, busy, api }) {
         </Text>
         {!!a.observacoes && <Text style={s.text}>{a.observacoes}</Text>}
       </View>
-      <View style={s.row}>
-        <Botao text="Editar festa" onPress={editar} disabled={busy} />
-        {a.status === "pendente" && (
-          <>
-            <Botao
-              text="Aceitar"
-              primary
-              disabled={busy}
-              onPress={() => situacao("confirmado")}
-            />
-            <Botao
-              text="Recusar"
-              disabled={busy}
-              onPress={() => situacao("cancelado")}
-            />
-          </>
-        )}
-        <Botao
-          text="Excluir festa"
-          danger
-          onPress={() => setPedir(true)}
-          disabled={busy}
-        />
-      </View>
-      <Mensagens festa={a} />
-      {api && <Checklist api={api} festaId={a.id} />}
-      {pedir && (
+      {pedir ? (
         <View style={s.card}>
-          <Text style={s.text}>
+          <Text style={s.text} accessibilityLiveRegion="polite">
             Excluir definitivamente a festa de {a.cliente_nome} e seus itens?
           </Text>
           <View style={s.row}>
@@ -201,10 +175,23 @@ export function Detalhe({ a, editar, situacao, excluir, voltar, busy, api }) {
               disabled={busy}
               onPress={excluir}
             />
-            <Botao text="Manter festa" onPress={() => setPedir(false)} />
+            <Botao text="Manter festa" disabled={busy} onPress={() => setPedir(false)} />
           </View>
         </View>
+      ) : (
+        <View style={s.row}>
+          <Botao text="Editar festa" onPress={editar} disabled={busy} />
+          {a.status === "pendente" && (
+            <>
+              <Botao text="Aceitar" primary disabled={busy} onPress={() => situacao("confirmado")} />
+              <Botao text="Recusar" disabled={busy} onPress={() => situacao("cancelado")} />
+            </>
+          )}
+          <Botao text="Excluir festa" danger disabled={busy} onPress={() => setPedir(true)} />
+        </View>
       )}
+      <Mensagens festa={a} />
+      {api && <Checklist api={api} festaId={a.id} />}
       <Botao text="Voltar à agenda" onPress={voltar} />
     </>
   );

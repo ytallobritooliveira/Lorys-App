@@ -17,9 +17,13 @@ test("agenda marca a festa no segundo dia e abre seu detalhe", async()=>{
 test("exclusão exige confirmação e pode ser desfeita antes de enviar",async()=>{
   const excluir=jest.fn();
   await render(<Detalhe a={festa} editar={jest.fn()} situacao={jest.fn()} excluir={excluir} voltar={jest.fn()}/>);
+  expect(screen.queryByLabelText("Sim, excluir")).toBeNull();
   await fireEvent.press(screen.getByLabelText("Excluir festa"));
+  expect(screen.queryByLabelText("Excluir festa")).toBeNull();
+  expect(screen.getByLabelText("Sim, excluir")).toBeTruthy();
   await fireEvent.press(screen.getByLabelText("Manter festa"));
   expect(excluir).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText("Sim, excluir")).toBeNull();
   await fireEvent.press(screen.getByLabelText("Excluir festa"));
   await fireEvent.press(screen.getByLabelText("Sim, excluir"));
   expect(excluir).toHaveBeenCalledTimes(1);
