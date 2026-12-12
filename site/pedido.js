@@ -219,6 +219,7 @@
         enviando = true;
         dados.disabled = true;
         estado.dataset.erro = "nao";
+        const textoDoBotao = enviar.textContent;
         enviar.textContent = "Enviando…";
         estado.textContent = "Enviando seu pedido à locadora. Aguarde alguns instantes.";
         try {
@@ -247,7 +248,7 @@
         } finally {
             dados.disabled = false;
             enviando = false;
-            enviar.textContent = "Solicitar orçamento";
+            enviar.textContent = textoDoBotao;
         }
     });
 })();

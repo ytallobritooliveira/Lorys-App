@@ -91,6 +91,14 @@ small,#estado-catalogo { color: var(--suave); }
 #enviar-pedido { width: 100%; }
 #estado-pedido:not(:empty) { padding: 12px; margin-top: 12px; border-radius: 8px; background: #e4f4e9; color: #1b5836; }
 #estado-pedido[data-erro=sim] { background: #ffedf2; color: #87283b; }
+.whatsapp-flutuante {
+  position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 3; display: grid; place-items: center; width: 54px; height: 54px;
+  border: 2px solid white; border-radius: 50%; color: white; background: #087e53;
+  box-shadow: 0 3px 12px #17283b38;
+}
+.whatsapp-flutuante:hover { background: #066645; }
+footer .largura { padding-right: 64px; }
 footer { padding: 24px 0; background: #192b4b; color: white; }
 footer .largura { flex-wrap: wrap; gap: 12px 26px; font-size: .9rem; }
 footer a { margin-left: auto; }

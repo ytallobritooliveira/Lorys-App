@@ -345,12 +345,31 @@ test("API de gestão com PostgreSQL", async (t) => {
     const expoPushToken = "ExpoPushToken[teste-do-site]";
     await ok("PUT", "/api/notificacoes/aparelho", { expoPushToken });
     const encaminhar = globalThis.fetch;
-    const avisos = [];
+    const avisos = [], mensagens = [];
+    // Só credenciais fictícias. Bloqueamos qualquer chamada à Meta durante o teste.
+    const configWhatsApp = {
+      WHATSAPP_ACCESS_TOKEN: "token-de-teste",
+      WHATSAPP_PHONE_NUMBER_ID: "123456789",
+      WHATSAPP_GRAPH_VERSION: "v23.0",
+    };
+    const anteriores = Object.fromEntries(Object.keys(configWhatsApp).map(k => [k, process.env[k]]));
+    Object.assign(process.env, configWhatsApp);
+    t.after(() => {
+      for (const [k, valor] of Object.entries(anteriores)) {
+        if (valor === undefined) delete process.env[k];
+        else process.env[k] = valor;
+      }
+    });
     const { despacharAvisos } = require("../services/notificacoes");
     let liberarExpo, sinalizarExpo;
     const expoPendente = new Promise(resolve => { liberarExpo = resolve; });
     const entrouNoExpo = new Promise(resolve => { sinalizarExpo = resolve; });
     t.mock.method(globalThis, "fetch", async (url, opcoes) => {
+      if (new URL(url).hostname === "graph.facebook.com") {
+        mensagens.push({ url: String(url), ...opcoes, body: JSON.parse(opcoes.body) });
+        if (mensagens.length === 1) return new Response(null, { status: 503 });
+        return Response.json({ messages: [{ id: "wamid.teste" }] });
+      }
       if (String(url) !== "https://exp.host/--/api/v2/push/send") return encaminhar(url, opcoes);
       const [aviso] = JSON.parse(opcoes.body);
       // Outra conexão só consegue ver o pedido e seus itens depois do commit.
@@ -421,6 +440,7 @@ test("API de gestão com PostgreSQL", async (t) => {
       .filter((a) => a.inicio.startsWith("2190-06-15"));
     assert.equal((await doDia()).length, 0);
     assert.equal(avisos.length, 0);
+    assert.equal(mensagens.length, 0);
 
     // Reenvio concorrente da mesma chave de criação após uma falha de rede.
     const respostas = Promise.all([ponte("POST", p), ponte("POST", p)]);
@@ -444,6 +464,25 @@ test("API de gestão com PostgreSQL", async (t) => {
     }
     const [primeiro] = await doDia();
     assert.equal(avisos.length, 1, "Dois envios do mesmo pedido geram um aviso.");
+    assert.equal(mensagens.length, 1);
+    const [mensagem] = mensagens;
+    assert.equal(mensagem.method, "POST");
+    assert.equal(mensagem.url, "https://graph.facebook.com/v23.0/123456789/messages");
+    assert.equal(mensagem.headers.Authorization, "Bearer token-de-teste");
+    assert.deepEqual(mensagem.body, {
+      messaging_product: "whatsapp", to: "5511988681520", type: "template",
+      template: { name: "novo_pedido_site", language: { code: "pt_BR" }, components: [{
+        type: "body", parameters: [String(primeiro.id), "15/06/2190", "14:00", "23:59"].map(text => ({ type: "text", text })),
+      }] },
+    });
+    const [aguardandoWhatsApp] = await linhas("SELECT * FROM aviso_whatsapp");
+    assert.equal(aguardandoWhatsApp.tentativas, 1);
+    await linhas("UPDATE aviso_whatsapp SET proxima_tentativa=now() RETURNING pedido_id");
+    await despacharAvisos();
+    assert.equal(mensagens.length, 2);
+    assert.deepEqual(mensagens[1].body, mensagem.body);
+    assert.equal(avisos.length, 1);
+    assert.equal((await linhas("SELECT * FROM aviso_whatsapp")).length, 0);
     assert.equal(avisos[0].itensGravados.length, 1);
     assert.equal(avisos[0].aviso.data.pedidoId, String(primeiro.id));
     assert.equal(avisos[0].aviso.to, expoPushToken);
@@ -462,6 +501,7 @@ test("API de gestão com PostgreSQL", async (t) => {
     const [retentar] = await linhas("SELECT * FROM aviso_pedido");
     assert.equal(retentar.tentativas, 1);
     const pendentes = await doDia();
+    assert.equal(mensagens.length, 3, "O WhatsApp envia mesmo se o outro canal falhar.");
     assert.equal(avisos.length, 2, "O segundo pedido foi salvo apesar do HTTP 503 do Expo.");
     assert.equal(pendentes.length, 2);
     await linhas("UPDATE aviso_pedido SET proxima_tentativa=now() RETURNING pedido_id");
@@ -480,7 +520,16 @@ test("API de gestão com PostgreSQL", async (t) => {
       status: "cancelado", versao: restante.versao,
     });
     assert.equal(recusado.status, "cancelado");
+    assert.equal(mensagens.length, 3);
     assert.equal(avisos.length, 3, "Pedidos bloqueados e decisões da dona não geram aviso de criação.");
+
+    delete process.env.WHATSAPP_ACCESS_TOKEN;
+    const semWhatsApp = { ...p, chave_criacao: randomUUID(), inicio: "2190-07-20T10:00:00-03:00", fim: "2190-07-20T14:00:00-03:00" };
+    assert.equal((await enviar(semWhatsApp)).status, 202);
+    await despacharAvisos();
+    assert.equal(avisos.length, 4);
+    assert.equal(mensagens.length, 3);
+    assert.equal((await linhas("SELECT * FROM aviso_whatsapp")).length, 0);
 
     for (let i = 0; i < 10; i++) {
       assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.11")).status, 202);

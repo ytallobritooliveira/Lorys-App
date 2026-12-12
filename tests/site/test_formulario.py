@@ -84,8 +84,25 @@ class Formulario(unittest.TestCase):
     def campo(self, nome):
         return self.page.locator(f'[name="{nome}"]')
 
+    def test_atalho_whatsapp_abre_conversa_sem_formulario(self):
+        atalho = self.page.get_by_role("link", name="Pedir orçamento pelo WhatsApp")
+        expect(atalho).to_be_visible()
+        self.page.locator("footer").scroll_into_view_if_needed()
+        expect(atalho).to_be_in_viewport()
+        # Intercepta a navegação para conferir o destino sem contatar a dona.
+        self.page.context.route("https://wa.me/**", lambda rota: rota.fulfill(body="Conversa"))
+        with self.page.expect_popup() as popup:
+            atalho.click()
+        popup.value.wait_for_load_state()
+        destino = urlparse(popup.value.url)
+        self.assertEqual((destino.hostname, destino.path), ("wa.me", "/5511988681520"))
+        self.assertEqual(parse_qs(destino.query)["text"], ["Olá! Gostaria de fazer um orçamento sem compromisso."])
+        self.assertEqual(self.pedidos, [])
+
     def test_catalogo_e_layout(self):
         page = self.page
+        expect(page.locator("#inicio").get_by_role("link", name="Orçamento sem compromisso")).to_be_visible()
+        expect(page.get_by_role("heading", name="Orçamento sem compromisso")).to_be_visible()
         self.assertEqual(page.locator(".produto").count(), 31)
         page.locator("#ver-catalogo").click()
         expect(page.locator(".produto:visible")).to_have_count(31)
@@ -173,6 +190,7 @@ class Formulario(unittest.TestCase):
         expect(page.locator("#estado-pedido")).to_contain_text("Tente de novo")
         page.locator("#enviar-pedido").click()
         expect(page.locator("#estado-pedido")).to_contain_text("Pedido recebido")
+        expect(page.locator("#enviar-pedido")).to_have_text("Pedir orçamento sem compromisso")
         self.assertEqual(self.pedidos[0], self.pedidos[1])
         self.assertEqual(self.pedidos[0]["itens"], [
             {"variacao_id": "3", "quantidade": 2}, {"variacao_id": "4", "quantidade": 1},
