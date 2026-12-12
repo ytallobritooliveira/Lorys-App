@@ -87,6 +87,7 @@ function Gestao() {
     [erro, setErro] = useState(""),
     [busy, setBusy] = useState(false);
   const [pendentes, setPendentes] = useState(null);
+  const [mesCarregado, setMesCarregado] = useState(null);
   const [retornoPedido, setRetornoPedido] = useState("");
   const [busca, setBusca] = useState(""),
     [carga, setCarga] = useState(false),
@@ -116,6 +117,7 @@ function Gestao() {
     setRota((atual) => sessaoVencida && atual.nome === "pendentes" ? atual : { nome: "agenda" });
     setEstoque([]);
     setFestas([]);
+    setMesCarregado(null);
     setPendentes(null);
     setRetornoPedido("");
     setErro("");
@@ -154,6 +156,7 @@ function Gestao() {
       if (seq === geracao.current) {
         setEstoque(e);
         setFestas(f);
+        setMesCarregado(mes);
       }
     }
     carregar()
@@ -316,6 +319,8 @@ function Gestao() {
             dia={dia}
             setDia={setDia}
             festas={festas}
+            carregando={carga || mesCarregado !== mes}
+            falha={!!erro}
             roteiro={() => ir("roteiro")}
             nova={() => ir("formFesta")}
             abrir={abrir}
