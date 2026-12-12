@@ -14,6 +14,8 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Roteiro } from "./src/Operacao";
 import { Agenda, Detalhe } from "./src/Agenda";
+import Financeiro from "./src/Financeiro";
+import Lancamento from "./src/Lancamento";
 import FormFesta from "./src/FormFesta";
 import FormEstoque from "./src/FormEstoque";
 import Pendentes from "./src/Pendentes";
@@ -96,6 +98,7 @@ function Gestao() {
     geracao = useRef(0);
   const mes = dia.slice(0, 7);
   const emPendentes = rota.nome === "pendentes";
+  const emFinanceiro = rota.nome === "financeiro";
   function ir(nome, registro) {
     setErro("");
     setRetornoPedido("");
@@ -140,7 +143,7 @@ function Gestao() {
       .catch(() => setToken(null));
   }, []);
   useEffect(() => {
-    if (!token) return;
+    if (!token || emFinanceiro) return;
     const seq = ++geracao.current;
     setCarga(true);
     setErro("");
@@ -166,7 +169,7 @@ function Gestao() {
     return () => {
       geracao.current++;
     };
-  }, [token, mes, ciclo, api, emPendentes]);
+  }, [token, mes, ciclo, api, emPendentes, emFinanceiro]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") atualizar();
@@ -306,7 +309,7 @@ function Gestao() {
             }}
           />
         )}
-        {carga && !edita && (
+        {carga && !edita && !emFinanceiro && (
           <Text style={s.muted} accessibilityLiveRegion="polite">
             {emPendentes ? "Carregando pedidos pendentes…" : "Atualizando agenda e estoque…"}
           </Text>
@@ -321,6 +324,8 @@ function Gestao() {
             abrir={abrir}
           />
         )}
+        {rota.nome === "agenda" && <Lancamento api={api} diaInicial={dia} aoSalvar={setDia} />}
+        {emFinanceiro && <Financeiro api={api} diaInicial={dia} ciclo={ciclo} />}
         {rota.nome === "roteiro" && <Roteiro api={api} dia={dia} setDia={setDia} ciclo={ciclo} abrir={abrir} voltar={() => ir("agenda")} />}
         {emPendentes && (
           <Pendentes api={api} pedidos={pendentes} ocupado={busy || carga} recarregar={atualizar}
@@ -406,8 +411,8 @@ function Gestao() {
         <View style={s.nav}>
           <Botao
             text="Agenda"
-            primary={rota.nome !== "estoque" && !emPendentes}
-            style={{ flex: 1 }}
+            primary={rota.nome !== "estoque" && !emPendentes && !emFinanceiro}
+            style={{ flex: 1, paddingHorizontal: 2 }}
             onPress={() => {
               ir("agenda");
               atualizar();
@@ -416,18 +421,20 @@ function Gestao() {
           <Botao
             text="Pendentes"
             primary={emPendentes}
-            style={{ flex: 1 }}
+            style={{ flex: 1, paddingHorizontal: 2 }}
             onPress={abrirPendentes}
           />
           <Botao
             text="Estoque"
             primary={rota.nome === "estoque"}
-            style={{ flex: 1 }}
+            style={{ flex: 1, paddingHorizontal: 2 }}
             onPress={() => {
               ir("estoque");
               atualizar();
             }}
           />
+          <Botao text="Financeiro" primary={emFinanceiro} style={{ flex: 1, paddingHorizontal: 2 }}
+            onPress={() => ir("financeiro")} />
         </View>
       )}
     </>

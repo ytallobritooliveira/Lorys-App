@@ -152,7 +152,7 @@ export function Campo({
     </View>
   );
 }
-export function Opcoes({ label, lista, value, set }) {
+export function Opcoes({ label, lista, value, set, disabled = false }) {
   return (
     <View style={{ gap: 6 }}>
       <Text style={s.label}>{label}</Text>
@@ -162,6 +162,7 @@ export function Opcoes({ label, lista, value, set }) {
             key={String(v)}
             text={n}
             primary={value === v}
+            disabled={disabled}
             onPress={() => set(v)}
           />
         ))}
