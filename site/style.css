@@ -85,6 +85,7 @@ small,#estado-catalogo { color: var(--suave); }
 #estado-catalogo:empty,#estado-pedido:empty { display: none; }
 #pedido-itens .botao { justify-self: start; }
 .pedido-linha { display: grid; grid-template-columns: minmax(0,1fr) 100px; align-items: end; gap: 10px; padding: 12px; border-radius: 12px; background: #f2f6fb; }
+.pedido-linha.sem-quantidade > .form-group:first-child { grid-column: 1 / -1; }
 .pedido-linha + .pedido-linha { margin-top: 8px; }
 .pedido-linha button { grid-column: 1/-1; justify-self: start; min-height: 36px; padding: 4px 8px; }
 #enviar-pedido { width: 100%; }

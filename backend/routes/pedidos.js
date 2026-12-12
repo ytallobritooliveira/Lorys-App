@@ -41,7 +41,8 @@ function autenticarSite(req, res, next) {
 router.get("/catalogo", autenticarSite, async (req, res) => {
   // Somente as variações alugáveis. A quantidade interna e os clientes ficam na gestão.
   const opcoes = await linhas(`
-    SELECT v.id::text AS id, b.nome, v.descricao
+    SELECT v.id::text AS id, b.nome, v.descricao,
+           (v.qtd_total - v.qtd_manutencao > 1) AS permite_quantidade
     FROM variacao v JOIN brinquedo b ON b.id = v.brinquedo_id
     WHERE v.ativa AND v.qtd_total > v.qtd_manutencao
     ORDER BY lower(b.nome), lower(v.descricao), v.id`);

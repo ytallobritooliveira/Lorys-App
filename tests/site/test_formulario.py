@@ -44,7 +44,10 @@ class Formulario(unittest.TestCase):
 
     def ponte(self, route):
         if route.request.method == "GET":
-            return route.fulfill(json=[{"id": "3", "nome": "Futebol de sabão", "descricao": "8 × 4 m"}])
+            return route.fulfill(json=[
+                {"id": "3", "nome": "Futebol de sabão", "descricao": "8 × 4 m", "permite_quantidade": True},
+                {"id": "4", "nome": "Castelinho", "descricao": "Padrão", "permite_quantidade": False},
+            ])
         self.pedidos.append(route.request.post_data_json)
         route.fulfill(status=self.respostas.pop(0), json={"mensagem": "Recebido", "erro": "Tente de novo"})
 
@@ -152,12 +155,28 @@ class Formulario(unittest.TestCase):
         self.campo("numero").fill("12")
         self.campo("cliente_nome").fill("Festa de teste")
         self.campo("cliente_telefone").fill("11900000000")
-        page.locator("#linhas-pedido select").select_option("3")
+        linhas = page.locator(".pedido-linha")
+        primeira = linhas.first
+        expect(primeira.get_by_label("Quantidade")).to_be_hidden()
+        primeira.locator("select").select_option("3")
+        primeira.get_by_label("Quantidade").fill("2")
+        primeira.locator("select").select_option("4")
+        expect(primeira.get_by_label("Quantidade")).to_be_hidden()
+        expect(primeira.locator("input")).to_have_value("1")
+        primeira.locator("select").select_option("3")
+        primeira.get_by_label("Quantidade").fill("2")
+        page.locator("#mais-item").click()
+        linhas.last.locator("select").select_option("4")
+        expect(linhas.last.get_by_label("Quantidade")).to_be_hidden()
+        expect(primeira.get_by_label("Quantidade")).to_have_value("2")
         page.locator("#enviar-pedido").click()
         expect(page.locator("#estado-pedido")).to_contain_text("Tente de novo")
         page.locator("#enviar-pedido").click()
         expect(page.locator("#estado-pedido")).to_contain_text("Pedido recebido")
         self.assertEqual(self.pedidos[0], self.pedidos[1])
+        self.assertEqual(self.pedidos[0]["itens"], [
+            {"variacao_id": "3", "quantidade": 2}, {"variacao_id": "4", "quantidade": 1},
+        ])
         self.assertEqual(self.pedidos[0]["inicio"], "2090-12-21T23:01:00-03:00")
         self.assertEqual(self.pedidos[0]["fim"], "2090-12-21T23:59:00-03:00")
         self.assertIn("Praça da Sé, 12, Sé, São Paulo, SP", self.pedidos[0]["endereco"])

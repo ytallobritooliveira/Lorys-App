@@ -390,9 +390,12 @@ test("API de gestão com PostgreSQL", async (t) => {
       method: metodo, headers: { Origin: origem, "Content-Type": "application/json" },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
     }), { ip });
+    const ultimaUnidade = await ok("POST", estoque, { ...modelo, descricao: "Uma em operação", qtd_total: 3, qtd_manutencao: 2 });
     const catalogo = await (await ponte("GET")).json();
+    assert.equal(catalogo.find(i => i.id === ultimaUnidade.id).permite_quantidade, false);
+    assert.equal(catalogo.find(i => i.descricao === "8 x 4 metros").permite_quantidade, true);
     assert.ok(catalogo.some((i) => i.id === String(v.id)));
-    assert.ok(catalogo.every((i) => Object.keys(i).sort().join() === "descricao,id,nome"));
+    assert.ok(catalogo.every((i) => Object.keys(i).sort().join() === "descricao,id,nome,permite_quantidade"));
     assert.ok(!catalogo.some((i) => i.descricao === "Crepe")); // arquivada no teste anterior
     assert.equal((await ponte("PUT")).status, 405);
     assert.equal((await pelaNetlify(new Request(urlFormulario, {

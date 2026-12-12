@@ -20,6 +20,14 @@
         const seletores = Array.from(linhas.querySelectorAll("select"));
         const escolhidos = new Set(seletores.map((s) => s.value).filter(Boolean));
         for (const seletor of seletores) {
+            const linha = seletor.closest(".pedido-linha");
+            const quantidade = linha.querySelector("input");
+            const permiteQuantidade = seletor.selectedOptions[0]?.dataset.multiplas === "sim";
+            if (!permiteQuantidade || linha.dataset.modelo !== seletor.value) quantidade.value = "1";
+            linha.dataset.modelo = seletor.value;
+            quantidade.disabled = !permiteQuantidade;
+            quantidade.closest(".form-group").hidden = !permiteQuantidade;
+            linha.classList.toggle("sem-quantidade", !permiteQuantidade);
             for (const opcao of seletor.options) {
                 opcao.disabled = !!opcao.value && opcao.value !== seletor.value && escolhidos.has(opcao.value);
             }
@@ -38,7 +46,11 @@
             '<button type="button" class="pedido-secundario">Remover item</button>';
         const seletor = linha.querySelector("select");
         seletor.add(new Option("Escolha um item", ""));
-        for (const v of opcoes) seletor.add(new Option(v.nome + " · " + v.descricao, v.id));
+        for (const v of opcoes) {
+            const opcao = new Option(v.nome + " · " + v.descricao, v.id);
+            if (v.permite_quantidade) opcao.dataset.multiplas = "sim";
+            seletor.add(opcao);
+        }
         seletor.addEventListener("change", atualizarEscolhas);
         linha.querySelector("button").addEventListener("click", () => {
             linha.remove();
