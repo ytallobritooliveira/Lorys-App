@@ -88,6 +88,7 @@ small,#estado-catalogo { color: var(--suave); }
 .pedido-linha.sem-quantidade > .form-group:first-child { grid-column: 1 / -1; }
 .pedido-linha + .pedido-linha { margin-top: 8px; }
 .pedido-linha button { grid-column: 1/-1; justify-self: start; min-height: 36px; padding: 4px 8px; }
+#orientacao-whatsapp { color: var(--suave); margin-bottom: 8px; }
 #enviar-pedido { width: 100%; }
 #estado-pedido:not(:empty) { padding: 12px; margin-top: 12px; border-radius: 8px; background: #e4f4e9; color: #1b5836; }
 #estado-pedido[data-erro=sim] { background: #ffedf2; color: #87283b; }

@@ -10,7 +10,6 @@ const {
 const estoque = require("./estoque");
 const { datasDoRecebimento } = require("./financeiro");
 const { mesmoDiaEmSaoPaulo } = require("./disponibilidade");
-const whatsapp = require("./whatsapp");
 const { despacharAvisos } = require("./notificacoes");
 const {
   consultarDisponibilidade,
@@ -216,9 +215,6 @@ async function salvar(chave, p, origem = "manual") {
     );
     if (novoPedidoDoSite) {
       await linhas("INSERT INTO aviso_pedido(pedido_id) VALUES($1) RETURNING pedido_id", [agendamentoId], t);
-      if (whatsapp.configurado()) {
-        await linhas("INSERT INTO aviso_whatsapp(pedido_id) VALUES($1) RETURNING pedido_id", [agendamentoId], t);
-      }
     }
     return origem === "site" ? { id: agendamentoId } : obter(agendamentoId, t);
   });

@@ -182,7 +182,7 @@
         <div class="atendimento" id="atendimento">
           <h3>Atendimento</h3>
           <p>Segunda a sexta, 9h às 18h<br>Sábado, 9h às 12h</p>
-          <a href="https://wa.me/5511988681520">WhatsApp · (11) 98868-1520</a>
+          <a id="whatsapp-atendimento" href="https://wa.me/5511988681520">WhatsApp · (11) 98868-1520</a>
           <a href="mailto:lorysbrinquedos@gmail.com">lorysbrinquedos@gmail.com</a>
           <a href="https://www.instagram.com/brinquedos_lorys/">Instagram · @brinquedos_lorys</a>
         </div>
@@ -231,9 +231,11 @@
             <label>Observações (opcional)<textarea name="observacoes" maxlength="1600" rows="2" placeholder="Alguma orientação para a entrega?"></textarea></label>
           </fieldset>
           <div hidden aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
-          <button id="enviar-pedido" type="submit" class="botao primario" disabled>Pedir orçamento sem compromisso</button>
+          <p id="orientacao-whatsapp">Depois de registrar o pedido, vamos abrir o WhatsApp com a mensagem pronta para você conferir e enviar.</p>
+          <button aria-describedby="orientacao-whatsapp" id="enviar-pedido" type="submit" class="botao primario" disabled>Pedir orçamento sem compromisso</button>
         </fieldset>
         <p id="estado-pedido" role="status" aria-live="polite"></p>
+        <a id="mensagem-pedido" class="botao secundario" hidden>Abrir mensagem no WhatsApp</a>
         <noscript>Ative o JavaScript para enviar o formulário ou peça seu orçamento pelo WhatsApp.</noscript>
       </form>
     </div></section>

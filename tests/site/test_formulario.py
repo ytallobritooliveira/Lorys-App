@@ -141,6 +141,16 @@ class Formulario(unittest.TestCase):
     def test_pedido_com_rolinho_no_mesmo_dia_e_reenvio(self):
         page = self.page
         self.respostas = [503, 202]
+        conversas = []
+
+        def abrir_conversa(rota):
+            conversas.append(rota.request.url)
+            # Simula o celular permanecendo no site na primeira vez. A reabertura navega de fato.
+            if len(conversas) == 1:
+                return rota.fulfill(status=204)
+            rota.fulfill(content_type="text/html", body="<title>Conversa de teste</title>")
+
+        page.route("https://wa.me/**", abrir_conversa)
         page.route("https://viacep.com.br/**", lambda r: r.fulfill(json={
             "logradouro": "Praça da Sé", "bairro": "Sé", "localidade": "São Paulo", "uf": "SP"
         }))
@@ -170,7 +180,7 @@ class Formulario(unittest.TestCase):
         self.campo("cep").fill("01001000")
         expect(self.campo("logradouro")).to_have_value("Praça da Sé")
         self.campo("numero").fill("12")
-        self.campo("cliente_nome").fill("Festa de teste")
+        self.campo("cliente_nome").fill("Lívia & João")
         self.campo("cliente_telefone").fill("11900000000")
         linhas = page.locator(".pedido-linha")
         primeira = linhas.first
@@ -188,7 +198,10 @@ class Formulario(unittest.TestCase):
         expect(primeira.get_by_label("Quantidade")).to_have_value("2")
         page.locator("#enviar-pedido").click()
         expect(page.locator("#estado-pedido")).to_contain_text("Tente de novo")
-        page.locator("#enviar-pedido").click()
+        expect(page.locator("#mensagem-pedido")).to_be_hidden()
+        self.assertEqual(conversas, [])
+        with page.expect_request("https://wa.me/**"):
+            page.locator("#enviar-pedido").click()
         expect(page.locator("#estado-pedido")).to_contain_text("Pedido recebido")
         expect(page.locator("#enviar-pedido")).to_have_text("Pedir orçamento sem compromisso")
         self.assertEqual(self.pedidos[0], self.pedidos[1])
@@ -200,6 +213,20 @@ class Formulario(unittest.TestCase):
         self.assertIn("Praça da Sé, 12, Sé, São Paulo, SP", self.pedidos[0]["endereco"])
         expect(self.campo("cep")).to_have_value("")
         expect(page.get_by_role("button", name="Início, 10:00")).to_be_visible()
+        reabrir = page.get_by_role("link", name="Abrir mensagem no WhatsApp")
+        expect(reabrir).to_be_visible()
+        self.assertEqual(conversas, [reabrir.get_attribute("href")])
+        url = urlparse(conversas[0])
+        self.assertEqual((url.hostname, url.path), ("wa.me", "/5511988681520"))
+        mensagem = parse_qs(url.query)["text"][0]
+        self.assertIn("Oi! Sou Lívia & João e gostaria de um orçamento sem compromisso.", mensagem)
+        self.assertIn("21/12/2090, das 23:01 às 23:59", mensagem)
+        self.assertIn("2 × Futebol de sabão · 8 × 4 m\n1 × Castelinho · Padrão", mensagem)
+        self.assertIn("Local da festa: " + self.pedidos[0]["endereco"], mensagem)
+        reabrir.click()
+        expect(page).to_have_title("Conversa de teste")
+        self.assertEqual(conversas, [conversas[0]] * 2)
+        self.assertEqual(len(self.pedidos), 2, "Reabrir a conversa não envia outro POST.")
 
 
 if __name__ == "__main__":
