@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { View, Text } from "react-native";
+import { Pressable, View, Text } from "react-native";
 import Horario from "./Horario";
 import Endereco, { camposVazios, montarEndereco } from "./Endereco";
 import { randomUUID } from "expo-crypto";
-import { Campo, Botao, Opcoes, Aviso, s } from "./ui";
+import { Campo, Botao, Opcoes, Aviso, cor, s } from "./ui";
 import {
   civil, hoje, dataISO,
   dataBR,
@@ -40,6 +40,7 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
   });
   const [partes, setPartes] = useState(camposVazios);
   const [usarOriginal, setUsarOriginal] = useState(Boolean(festa?.endereco));
+  const [mostrarItens, setMostrarItens] = useState(!festa);
   const [itens, setItens] = useState(() =>
     Object.fromEntries(
       (festa?.itens || []).map((i) => [i.variacao_id, String(i.quantidade)]),
@@ -55,12 +56,25 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
       <Campo label={label} value={dados[k]} set={(v) => set(k, v)} {...props} />
     );
   }
-  const visiveis = estoque.filter(
-    (v) => (v.ativa && v.qtd_total > v.qtd_manutencao) || festa?.itens.some((i) => i.variacao_id === v.id),
+  const anteriores = new Map((festa?.itens || []).map(i => [String(i.variacao_id), i]));
+  const visiveis = estoque.filter(v =>
+    (v.ativa && v.qtd_total > v.qtd_manutencao) || anteriores.has(String(v.id)),
   );
-  for (const item of festa?.itens || []) {
-    if (item.excluida) visiveis.push({ ...item, id: item.variacao_id, ativa: false });
+  const idsDoEstoque = new Set(visiveis.map(v => String(v.id)));
+  for (const [id, item] of anteriores) {
+    if (!idsDoEstoque.has(id)) visiveis.push({ ...item, id, ativa: false });
   }
+  function alternarItem(v) {
+    setItens(antigos => {
+      const novos = { ...antigos };
+      if (novos[v.id] !== undefined) delete novos[v.id];
+      else if (!v.ativa || v.qtd_total <= v.qtd_manutencao) {
+        novos[v.id] = String(anteriores.get(String(v.id)).quantidade);
+      } else novos[v.id] = "1";
+      return novos;
+    });
+  }
+  const modelosSelecionados = Object.keys(itens).length;
   const sugestao = visiveis.reduce(
     (n, v) => n + (v.precisa_monitor ? Number(itens[v.id]) || 0 : 0),
     0,
@@ -82,17 +96,22 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
     try {
       const selecionados = [];
       for (const v of visiveis) {
-        const q = inteiro(itens[v.id] || "0", "Quantidade de " + v.nome);
-        if (q)
-          selecionados.push({
-            variacao_id: v.id,
-            quantidade: q,
-            preco_unitario_centavos:
-              festa?.itens.find((i) => i.variacao_id === v.id)
-                ?.preco_unitario_centavos ?? v.preco_base_centavos,
-          });
+        if (itens[v.id] === undefined) continue;
+        const q = Number(itens[v.id]);
+        if (!/^\d+$/.test(itens[v.id]) || !Number.isSafeInteger(q) || q < 1) {
+          setMostrarItens(true);
+          throw Error("Informe uma quantidade inteira maior que zero para " + v.nome + ".");
+        }
+        selecionados.push({
+          variacao_id: v.id,
+          quantidade: q,
+          preco_unitario_centavos: anteriores.get(String(v.id))?.preco_unitario_centavos ?? v.preco_base_centavos,
+        });
       }
-      if (!selecionados.length) throw Error("Escolha pelo menos uma unidade.");
+      if (!selecionados.length) {
+        setMostrarItens(true);
+        throw Error("Selecione pelo menos um brinquedo.");
+      }
       const p = {
         cliente_nome: dados.nome,
         cliente_telefone: dados.fone,
@@ -150,24 +169,41 @@ export default function FormFesta({ festa, dia, estoque, salvar, voltar }) {
         />
       </View>
       <View style={s.card}>
-        <Text style={s.h2}>Brinquedos e quantidades</Text>
-        {visiveis.length === 0 && (
-          <Text style={s.muted}>
-            Abra Estoque e informe quantas unidades estão em operação.
-          </Text>
+        <Botao
+          text={"Brinquedos e quantidades · " + modelosSelecionados + (modelosSelecionados === 1 ? " modelo" : " modelos") + (mostrarItens ? " ▴" : " ▾")}
+          expanded={mostrarItens}
+          onPress={() => setMostrarItens(!mostrarItens)}
+        />
+        {mostrarItens && visiveis.length === 0 && (
+          <Text style={s.muted}>Abra Estoque e informe quantas unidades estão em operação.</Text>
         )}
-        {visiveis.map((v) => (
-          <Campo
-            key={v.id}
-            label={
-              v.nome + " · " + v.descricao + (v.ativa ? "" : " (arquivada)")
-            }
-            keyboardType="number-pad"
-            value={itens[v.id] ?? ""}
-            placeholder="0"
-            set={(q) => setItens((old) => ({ ...old, [v.id]: q }))}
-          />
-        ))}
+        {mostrarItens && visiveis.map(v => {
+          const marcado = itens[v.id] !== undefined;
+          const nome = v.nome + " · " + v.descricao;
+          const emOperacao = v.ativa ? v.qtd_total - v.qtd_manutencao : 0;
+          const observacao = !v.ativa ? " (fora do estoque ativo)" : emOperacao === 0 ? " (fora de operação)" : "";
+          return (
+            <View key={v.id} style={{ gap: 4 }}>
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityLabel={nome + observacao}
+                accessibilityState={{ checked: marcado }}
+                onPress={() => alternarItem(v)}
+                style={[s.row, { minHeight: 44 }]}
+              >
+                <Text style={{ color: cor.blue, fontSize: 23 }}>{marcado ? "☑" : "☐"}</Text>
+                <Text style={[s.text, { flex: 1 }]}>{nome}{observacao}</Text>
+              </Pressable>
+              {marcado && emOperacao > 1 && (
+                <Campo label={"Quantidade de " + nome} keyboardType="number-pad" value={itens[v.id]}
+                  set={q => setItens(antigos => ({ ...antigos, [v.id]: q }))} />
+              )}
+              {marcado && emOperacao <= 1 && Number(itens[v.id]) > 1 && (
+                <Text style={s.muted}>Quantidade registrada na festa: {itens[v.id]}</Text>
+              )}
+            </View>
+          );
+        })}
         <Text style={s.muted}>
           Sugestão de monitores: {sugestao}. Deixe o campo vazio para usar a
           sugestão.

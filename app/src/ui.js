@@ -89,6 +89,7 @@ export const s = StyleSheet.create({
 export function Botao({
   text,
   accessibilityLabel = text,
+  expanded,
   onPress,
   primary = false,
   danger = false,
@@ -99,6 +100,7 @@ export function Botao({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [

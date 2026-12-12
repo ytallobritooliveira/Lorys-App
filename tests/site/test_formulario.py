@@ -44,7 +44,10 @@ class Formulario(unittest.TestCase):
 
     def ponte(self, route):
         if route.request.method == "GET":
-            return route.fulfill(json=[{"id": "3", "nome": "Futebol de sabão", "descricao": "8 × 4 m"}])
+            return route.fulfill(json=[
+                {"id": "3", "nome": "Futebol de sabão", "descricao": "8 × 4 m", "permite_quantidade": True},
+                {"id": "4", "nome": "Castelinho", "descricao": "Padrão", "permite_quantidade": False},
+            ])
         self.pedidos.append(route.request.post_data_json)
         route.fulfill(status=self.respostas.pop(0), json={"mensagem": "Recebido", "erro": "Tente de novo"})
 
@@ -81,8 +84,25 @@ class Formulario(unittest.TestCase):
     def campo(self, nome):
         return self.page.locator(f'[name="{nome}"]')
 
+    def test_atalho_whatsapp_abre_conversa_sem_formulario(self):
+        atalho = self.page.get_by_role("link", name="Pedir orçamento pelo WhatsApp")
+        expect(atalho).to_be_visible()
+        self.page.locator("footer").scroll_into_view_if_needed()
+        expect(atalho).to_be_in_viewport()
+        # Intercepta a navegação para conferir o destino sem contatar a dona.
+        self.page.context.route("https://wa.me/**", lambda rota: rota.fulfill(body="Conversa"))
+        with self.page.expect_popup() as popup:
+            atalho.click()
+        popup.value.wait_for_load_state()
+        destino = urlparse(popup.value.url)
+        self.assertEqual((destino.hostname, destino.path), ("wa.me", "/5511988681520"))
+        self.assertEqual(parse_qs(destino.query)["text"], ["Olá! Gostaria de fazer um orçamento sem compromisso."])
+        self.assertEqual(self.pedidos, [])
+
     def test_catalogo_e_layout(self):
         page = self.page
+        expect(page.locator("#inicio").get_by_role("link", name="Orçamento sem compromisso")).to_be_visible()
+        expect(page.get_by_role("heading", name="Orçamento sem compromisso")).to_be_visible()
         self.assertEqual(page.locator(".produto").count(), 31)
         page.locator("#ver-catalogo").click()
         expect(page.locator(".produto:visible")).to_have_count(31)
@@ -121,6 +141,16 @@ class Formulario(unittest.TestCase):
     def test_pedido_com_rolinho_no_mesmo_dia_e_reenvio(self):
         page = self.page
         self.respostas = [503, 202]
+        conversas = []
+
+        def abrir_conversa(rota):
+            conversas.append(rota.request.url)
+            # Simula o celular permanecendo no site na primeira vez. A reabertura navega de fato.
+            if len(conversas) == 1:
+                return rota.fulfill(status=204)
+            rota.fulfill(content_type="text/html", body="<title>Conversa de teste</title>")
+
+        page.route("https://wa.me/**", abrir_conversa)
         page.route("https://viacep.com.br/**", lambda r: r.fulfill(json={
             "logradouro": "Praça da Sé", "bairro": "Sé", "localidade": "São Paulo", "uf": "SP"
         }))
@@ -150,19 +180,53 @@ class Formulario(unittest.TestCase):
         self.campo("cep").fill("01001000")
         expect(self.campo("logradouro")).to_have_value("Praça da Sé")
         self.campo("numero").fill("12")
-        self.campo("cliente_nome").fill("Festa de teste")
+        self.campo("cliente_nome").fill("Lívia & João")
         self.campo("cliente_telefone").fill("11900000000")
-        page.locator("#linhas-pedido select").select_option("3")
+        linhas = page.locator(".pedido-linha")
+        primeira = linhas.first
+        expect(primeira.get_by_label("Quantidade")).to_be_hidden()
+        primeira.locator("select").select_option("3")
+        primeira.get_by_label("Quantidade").fill("2")
+        primeira.locator("select").select_option("4")
+        expect(primeira.get_by_label("Quantidade")).to_be_hidden()
+        expect(primeira.locator("input")).to_have_value("1")
+        primeira.locator("select").select_option("3")
+        primeira.get_by_label("Quantidade").fill("2")
+        page.locator("#mais-item").click()
+        linhas.last.locator("select").select_option("4")
+        expect(linhas.last.get_by_label("Quantidade")).to_be_hidden()
+        expect(primeira.get_by_label("Quantidade")).to_have_value("2")
         page.locator("#enviar-pedido").click()
         expect(page.locator("#estado-pedido")).to_contain_text("Tente de novo")
-        page.locator("#enviar-pedido").click()
+        expect(page.locator("#mensagem-pedido")).to_be_hidden()
+        self.assertEqual(conversas, [])
+        with page.expect_request("https://wa.me/**"):
+            page.locator("#enviar-pedido").click()
         expect(page.locator("#estado-pedido")).to_contain_text("Pedido recebido")
+        expect(page.locator("#enviar-pedido")).to_have_text("Pedir orçamento sem compromisso")
         self.assertEqual(self.pedidos[0], self.pedidos[1])
+        self.assertEqual(self.pedidos[0]["itens"], [
+            {"variacao_id": "3", "quantidade": 2}, {"variacao_id": "4", "quantidade": 1},
+        ])
         self.assertEqual(self.pedidos[0]["inicio"], "2090-12-21T23:01:00-03:00")
         self.assertEqual(self.pedidos[0]["fim"], "2090-12-21T23:59:00-03:00")
         self.assertIn("Praça da Sé, 12, Sé, São Paulo, SP", self.pedidos[0]["endereco"])
         expect(self.campo("cep")).to_have_value("")
         expect(page.get_by_role("button", name="Início, 10:00")).to_be_visible()
+        reabrir = page.get_by_role("link", name="Abrir mensagem no WhatsApp")
+        expect(reabrir).to_be_visible()
+        self.assertEqual(conversas, [reabrir.get_attribute("href")])
+        url = urlparse(conversas[0])
+        self.assertEqual((url.hostname, url.path), ("wa.me", "/5511988681520"))
+        mensagem = parse_qs(url.query)["text"][0]
+        self.assertIn("Oi! Sou Lívia & João e gostaria de um orçamento sem compromisso.", mensagem)
+        self.assertIn("21/12/2090, das 23:01 às 23:59", mensagem)
+        self.assertIn("2 × Futebol de sabão · 8 × 4 m\n1 × Castelinho · Padrão", mensagem)
+        self.assertIn("Local da festa: " + self.pedidos[0]["endereco"], mensagem)
+        reabrir.click()
+        expect(page).to_have_title("Conversa de teste")
+        self.assertEqual(conversas, [conversas[0]] * 2)
+        self.assertEqual(len(self.pedidos), 2, "Reabrir a conversa não envia outro POST.")
 
 
 if __name__ == "__main__":

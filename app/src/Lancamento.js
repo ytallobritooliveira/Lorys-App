@@ -7,6 +7,8 @@ import { Botao, Campo, Opcoes, Aviso, s } from "./ui";
 const categorias = ["Gasolina", "Sabão", "Manutenção", "Monitor", "Outros"];
 
 export default function Lancamento({ api, diaInicial, movimento, despesa, aoSalvar, cancelar }) {
+  const novaDespesa = !movimento && !despesa;
+  const [aberto, setAberto] = useState(false);
   const [dataDigitada, setData] = useState(null);
   useEffect(() => setData(null), [diaInicial]);
   const data = dataDigitada ?? (movimento ? "" : dataBR(diaInicial));
@@ -50,6 +52,7 @@ export default function Lancamento({ api, diaInicial, movimento, despesa, aoSalv
         setDescricao("");
         setValor("");
         setData(null);
+        if (novaDespesa) setAberto(false);
       }
       aoSalvar?.(dia);
     } catch (e) {
@@ -61,55 +64,69 @@ export default function Lancamento({ api, diaInicial, movimento, despesa, aoSalv
   }
   return (
     <View style={s.card}>
-      <Text style={s.h2}>
-        {movimento ? movimento.categoria + " · " + movimento.descricao : despesa ? "Editar despesa" : "Despesas do dia"}
-      </Text>
-      {movimento && (
-        <Text style={s.text}>
-          Festa #{movimento.festa_id} · {reais(movimento.valor)}
-        </Text>
+      {novaDespesa ? (
+        <Botao
+          text={aberto ? "Recolher despesa" : "Adicionar despesa"}
+          expanded={aberto}
+          disabled={busy}
+          onPress={() => {
+            setConfirmacao("");
+            setAberto(!aberto);
+          }}
+        />
+      ) : (
+        <Text style={s.h2}>{movimento ? movimento.categoria + " · " + movimento.descricao : "Editar despesa"}</Text>
       )}
-      <Campo
-        label="Data do lançamento"
-        value={data}
-        set={setData}
-        editable={!busy}
-        placeholder="DD/MM/AAAA"
-      />
-      {!movimento && (
+      {(!novaDespesa || aberto) && (
         <>
-          <Campo label="Descrição da despesa (opcional)" value={descricao} set={setDescricao} editable={!busy} />
+          {movimento && (
+            <Text style={s.text}>
+              Festa #{movimento.festa_id} · {reais(movimento.valor)}
+            </Text>
+          )}
           <Campo
-            label="Valor da despesa (R$)"
-            value={valor}
-            set={setValor}
+            label="Data do lançamento"
+            value={data}
+            set={setData}
             editable={!busy}
-            keyboardType="decimal-pad"
+            placeholder="DD/MM/AAAA"
           />
-          <Opcoes
-            label="Categoria"
-            lista={[...new Set([...categorias, categoria])].map((c) => [c, c])}
-            value={categoria}
-            set={setCategoria}
-            disabled={busy}
-          />
+          {!movimento && (
+            <>
+              <Campo label="Descrição da despesa (opcional)" value={descricao} set={setDescricao} editable={!busy} />
+              <Campo
+                label="Valor da despesa (R$)"
+                value={valor}
+                set={setValor}
+                editable={!busy}
+                keyboardType="decimal-pad"
+              />
+              <Opcoes
+                label="Categoria"
+                lista={[...new Set([...categorias, categoria])].map((c) => [c, c])}
+                value={categoria}
+                set={setCategoria}
+                disabled={busy}
+              />
+            </>
+          )}
+          <Aviso text={erro} />
+          <View style={s.row}>
+            <Botao
+              primary
+              text={movimento ? "Salvar lançamento" : despesa ? "Salvar alterações" : "Salvar despesa"}
+              disabled={busy}
+              onPress={salvar}
+            />
+            {cancelar && <Botao text="Cancelar" disabled={busy} onPress={cancelar} />}
+          </View>
         </>
       )}
-      <Aviso text={erro} />
       {!!confirmacao && (
         <Text style={s.label} accessibilityLiveRegion="polite">
           {confirmacao}
         </Text>
       )}
-      <View style={s.row}>
-        <Botao
-          primary
-          text={movimento ? "Salvar lançamento" : despesa ? "Salvar alterações" : "Salvar despesa"}
-          disabled={busy}
-          onPress={salvar}
-        />
-        {cancelar && <Botao text="Cancelar" disabled={busy} onPress={cancelar} />}
-      </View>
     </View>
   );
 }

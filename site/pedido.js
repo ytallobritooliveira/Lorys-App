@@ -8,6 +8,7 @@
     const adicionar = document.getElementById("mais-item");
     const enviar = document.getElementById("enviar-pedido");
     const estado = document.getElementById("estado-pedido");
+    const mensagemPedido = document.getElementById("mensagem-pedido");
     const dados = document.getElementById("dados-pedido");
     let opcoes = [];
     let carregando = false;
@@ -20,6 +21,14 @@
         const seletores = Array.from(linhas.querySelectorAll("select"));
         const escolhidos = new Set(seletores.map((s) => s.value).filter(Boolean));
         for (const seletor of seletores) {
+            const linha = seletor.closest(".pedido-linha");
+            const quantidade = linha.querySelector("input");
+            const permiteQuantidade = seletor.selectedOptions[0]?.dataset.multiplas === "sim";
+            if (!permiteQuantidade || linha.dataset.modelo !== seletor.value) quantidade.value = "1";
+            linha.dataset.modelo = seletor.value;
+            quantidade.disabled = !permiteQuantidade;
+            quantidade.closest(".form-group").hidden = !permiteQuantidade;
+            linha.classList.toggle("sem-quantidade", !permiteQuantidade);
             for (const opcao of seletor.options) {
                 opcao.disabled = !!opcao.value && opcao.value !== seletor.value && escolhidos.has(opcao.value);
             }
@@ -38,7 +47,11 @@
             '<button type="button" class="pedido-secundario">Remover item</button>';
         const seletor = linha.querySelector("select");
         seletor.add(new Option("Escolha um item", ""));
-        for (const v of opcoes) seletor.add(new Option(v.nome + " · " + v.descricao, v.id));
+        for (const v of opcoes) {
+            const opcao = new Option(v.nome + " · " + v.descricao, v.id);
+            if (v.permite_quantidade) opcao.dataset.multiplas = "sim";
+            seletor.add(opcao);
+        }
         seletor.addEventListener("change", atualizarEscolhas);
         linha.querySelector("button").addEventListener("click", () => {
             linha.remove();
@@ -134,6 +147,24 @@
         carregarCatalogo();
     }
 
+    function conversaDoPedido(pedido) {
+        const dia = pedido.inicio.slice(0, 10).split("-").reverse().join("/");
+        const itens = pedido.itens.map(item => {
+            const modelo = opcoes.find(v => String(v.id) === item.variacao_id);
+            return item.quantidade + " × " + modelo.nome + " · " + modelo.descricao;
+        });
+        const mensagem = [
+            "Oi! Sou " + pedido.cliente_nome + " e gostaria de um orçamento sem compromisso.",
+            "Minha festa será no dia " + dia + ", das " + pedido.inicio.slice(11, 16) + " às " + pedido.fim.slice(11, 16) + ".",
+            "Gostaria de alugar:",
+            ...itens,
+            "Local da festa: " + pedido.endereco,
+        ].join("\n");
+        const conversa = new URL(document.getElementById("whatsapp-atendimento").href);
+        conversa.searchParams.set("text", mensagem);
+        return conversa.href;
+    }
+
     // A mesma tentativa conserva a chave se a resposta se perder ou a página recarregar.
     // O armazenamento desta aba guarda apenas a assinatura do pedido e a chave aleatória.
     async function chaveDoPedido(pedido) {
@@ -173,6 +204,8 @@
         const dia = campos.dia.value;
         const inicio = dia + "T" + campos.inicio.value + ":00-03:00";
         const fim = dia + "T" + campos.fim.value + ":00-03:00";
+        mensagemPedido.hidden = true;
+        mensagemPedido.removeAttribute("href");
         estado.dataset.erro = "sim";
         if (new Date(inicio) <= new Date()) {
             estado.textContent = "Escolha uma data e um horário de início futuros.";
@@ -207,9 +240,11 @@
         enviando = true;
         dados.disabled = true;
         estado.dataset.erro = "nao";
+        const textoDoBotao = enviar.textContent;
         enviar.textContent = "Enviando…";
         estado.textContent = "Enviando seu pedido à locadora. Aguarde alguns instantes.";
         try {
+            const conversa = conversaDoPedido(pedido);
             pedido.chave_criacao = await chaveDoPedido(pedido);
             const r = await fetch(form.action, {
                 method: "POST", headers: { "Content-Type": "application/json" },
@@ -228,14 +263,18 @@
             adicionarLinha();
             anterior = null;
             try { sessionStorage.removeItem("lorys.pedido"); } catch {}
-            estado.textContent = "Pedido recebido! A Lory’s vai conferir a disponibilidade e falar com você pelo WhatsApp.";
+            estado.textContent = "Pedido recebido na agenda! Confira a mensagem e toque em Enviar no WhatsApp.";
+            mensagemPedido.href = conversa;
+            mensagemPedido.hidden = false;
         } catch {
             estado.dataset.erro = "sim";
             estado.textContent = "Não conseguimos confirmar o recebimento. Seus dados continuam aqui. Tente enviar de novo.";
         } finally {
             dados.disabled = false;
             enviando = false;
-            enviar.textContent = "Solicitar orçamento";
+            enviar.textContent = textoDoBotao;
         }
+        // A mesma aba pode navegar após a resposta da API, inclusive em celulares que bloqueiam pop-ups.
+        if (!mensagemPedido.hidden) window.location.assign(mensagemPedido.href);
     });
 })();
