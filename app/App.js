@@ -15,6 +15,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Roteiro } from "./src/Operacao";
 import { Agenda, Detalhe } from "./src/Agenda";
 import Financeiro from "./src/Financeiro";
+import Lancamento from "./src/Lancamento";
 import FormFesta from "./src/FormFesta";
 import FormEstoque from "./src/FormEstoque";
 import Pendentes from "./src/Pendentes";
@@ -323,7 +324,8 @@ function Gestao() {
             abrir={abrir}
           />
         )}
-        {emFinanceiro && <Financeiro api={api} mesInicial={mes} ciclo={ciclo} />}
+        {rota.nome === "agenda" && <Lancamento api={api} diaInicial={dia} aoSalvar={setDia} />}
+        {emFinanceiro && <Financeiro api={api} diaInicial={dia} ciclo={ciclo} />}
         {rota.nome === "roteiro" && <Roteiro api={api} dia={dia} setDia={setDia} ciclo={ciclo} abrir={abrir} voltar={() => ir("agenda")} />}
         {emPendentes && (
           <Pendentes api={api} pedidos={pendentes} ocupado={busy || carga} recarregar={atualizar}

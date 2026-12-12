@@ -1,15 +1,14 @@
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { randomUUID } from "expo-crypto";
+import Lancamento from "./Lancamento";
 import { useConsulta } from "./Operacao";
-import { Botao, Campo, Opcoes, Aviso, s, cor } from "./ui";
-import { centavos, dataBR, dataISO, diasMes, hoje, reais, trocarMes } from "./tempo";
+import { Botao, Aviso, s, cor } from "./ui";
+import { dataBR, diasMes, hoje, reais, trocarMes } from "./tempo";
 
 const entrada = "#13674d",
   saida = "#a52659";
 const fmtMes = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
 const nomeMes = (mes) => fmtMes.format(new Date(mes + "-01T12:00Z"));
-const categorias = ["Gasolina", "Sabão", "Manutenção", "Monitor", "Outros"];
 const css = StyleSheet.create({
   saldo: { backgroundColor: "#18365a", borderRadius: 18, padding: 18, gap: 5 },
   saldoValor: { color: "white", fontSize: 34, fontWeight: "800", fontVariant: ["tabular-nums"] },
@@ -202,112 +201,37 @@ function Extrato({ dias, filtro, limpar }) {
   );
 }
 
-function Lancar({ api, movimento, aoSalvar, cancelar }) {
-  const [data, setData] = useState(() => (movimento ? "" : dataBR(hoje())));
-  const [valor, setValor] = useState(""),
-    [descricao, setDescricao] = useState("");
-  const [categoria, setCategoria] = useState(categorias[0]),
-    [chave] = useState(randomUUID);
-  const [erro, setErro] = useState(""),
-    [busy, setBusy] = useState(false),
-    enviando = useRef(false);
-  async function salvar() {
-    if (enviando.current) return;
-    enviando.current = true;
-    setBusy(true);
-    setErro("");
-    try {
-      const dia = dataISO(data);
-      if (movimento) {
-        await api("/api/financeiro/movimentos/" + movimento.id + "/data", {
-          method: "PUT",
-          data: { data: dia },
-        });
-      } else {
-        const quantia = centavos(valor);
-        if (!quantia || !descricao.trim()) throw Error("Informe a descrição e um valor maior que zero.");
-        await api("/api/financeiro/despesas", {
-          method: "POST",
-          data: {
-            chave_criacao: chave,
-            descricao: descricao.trim(),
-            data: dia,
-            categoria,
-            valor_centavos: quantia,
-          },
-        });
-      }
-      aoSalvar(dia);
-    } catch (e) {
-      setErro(e.message);
-    } finally {
-      enviando.current = false;
-      setBusy(false);
-    }
-  }
-  return (
-    <View style={s.card}>
-      <Text style={s.h2}>
-        {movimento ? movimento.categoria + " · " + movimento.descricao : "Nova despesa"}
-      </Text>
-      {movimento && (
-        <Text style={s.text}>
-          Festa #{movimento.festa_id} · {reais(movimento.valor)}
-        </Text>
-      )}
-      <Campo label="Data do lançamento" value={data} set={setData} placeholder="DD/MM/AAAA" />
-      {!movimento && (
-        <>
-          <Campo label="Descrição da despesa" value={descricao} set={setDescricao} />
-          <Campo label="Valor da despesa (R$)" value={valor} set={setValor} keyboardType="decimal-pad" />
-          <Opcoes
-            label="Categoria"
-            lista={categorias.map((c) => [c, c])}
-            value={categoria}
-            set={setCategoria}
-          />
-        </>
-      )}
-      <Aviso text={erro} />
-      <View style={s.row}>
-        <Botao primary text="Salvar lançamento" disabled={busy} onPress={salvar} />
-        <Botao text="Cancelar" disabled={busy} onPress={cancelar} />
-      </View>
-    </View>
-  );
-}
-
-export default function Financeiro({ api, mesInicial, ciclo }) {
-  const [mes, setMes] = useState(mesInicial),
+export default function Financeiro({ api, diaInicial, ciclo }) {
+  const [mes, setMes] = useState(diaInicial.slice(0, 7)),
     [filtro, setFiltro] = useState(null);
-  const [form, setForm] = useState(null);
+  const [movimento, setMovimento] = useState(null);
   const { dados, erro, recarregar } = useConsulta(api, "/api/financeiro?mes=" + mes, ciclo);
   function mudarMes(novo) {
     setMes(novo);
     setFiltro(null);
   }
-  if (form)
+  function aposSalvar(dia) {
+    setMovimento(null);
+    setMes(dia.slice(0, 7));
+    setFiltro(dia);
+    recarregar();
+  }
+  if (movimento)
     return (
-      <Lancar
+      <Lancamento
+        key={movimento.id}
         api={api}
-        movimento={form.movimento}
-        cancelar={() => setForm(null)}
-        aoSalvar={(dia) => {
-          setForm(null);
-          mudarMes(dia.slice(0, 7));
-          setFiltro(dia);
-          recarregar();
-        }}
+        movimento={movimento}
+        cancelar={() => setMovimento(null)}
+        aoSalvar={aposSalvar}
       />
     );
+  const diaDaDespesa = filtro || [diaInicial, hoje()].find((d) => d.startsWith(mes)) || mes + "-01";
   const dias = dados ? agruparPorDia(mes, dados.extrato) : [];
   const periodo = dados?.historico.find((m) => m.mes === mes);
   return (
     <>
-      <View style={s.between}>
-        <Text style={s.title}>Financeiro</Text>
-        <Botao text="+ Despesa" onPress={() => setForm({})} />
-      </View>
+      <Text style={s.title}>Financeiro</Text>
       <View style={s.between}>
         <Botao text="‹" accessibilityLabel="Mês anterior" onPress={() => mudarMes(trocarMes(mes, -1))} />
         <Text style={[s.label, { flex: 1, textAlign: "center" }]}>{nomeMes(mes)}</Text>
@@ -337,6 +261,11 @@ export default function Financeiro({ api, mesInicial, ciclo }) {
               </View>
             ))}
           </View>
+        </>
+      )}
+      <Lancamento api={api} diaInicial={diaDaDespesa} aoSalvar={aposSalvar} />
+      {periodo && (
+        <>
           <GraficoDiario dias={dias} selecionado={filtro} selecionar={setFiltro} />
           <Extrato dias={dias} filtro={filtro} limpar={() => setFiltro(null)} />
           <Origens extrato={dados.extrato} />
@@ -361,7 +290,7 @@ export default function Financeiro({ api, mesInicial, ciclo }) {
                   text={
                     i.descricao + " · Festa #" + i.festa_id + " · " + i.categoria + " · " + reais(i.valor)
                   }
-                  onPress={() => setForm({ movimento: i })}
+                  onPress={() => setMovimento(i)}
                 />
               ))}
             </View>

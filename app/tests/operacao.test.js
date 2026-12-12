@@ -1,6 +1,6 @@
 import React from "react";
 import { Linking } from "react-native";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Checklist, Mensagens, Roteiro, mensagem } from "../src/Operacao";
 
 const festa = { id: "42", cliente_nome: "Ana", cliente_telefone: "(55) 99999-1234", status: "confirmado",
@@ -47,4 +47,64 @@ test("checklist carrega, marca e restaura o valor gravado ao reabrir", async () 
   await tela.unmount();
   await render(<Checklist api={api} festaId="42" />);
   expect(await screen.findByText("1 de 1 prontos")).toBeTruthy();
+});
+
+function servidorLento() {
+  const banco = [
+    { chave: "motor", descricao: "Motor", feito: false },
+    { chave: "lona", descricao: "Lona", feito: false },
+  ];
+  const escritas = [];
+  const api = jest.fn(async (url, opcoes) => {
+    if (!opcoes) return banco.map(t => ({ ...t }));
+    return new Promise((resolve, reject) => {
+      escritas.push({ falhar: reject, concluir() {
+        if (opcoes.method === "POST") banco.push({ chave: "extra", descricao: opcoes.data.descricao, feito: false });
+        else banco.find(t => url.endsWith("/" + t.chave)).feito = opcoes.data.feito;
+        resolve(banco.map(t => ({ ...t })));
+      } });
+    });
+  });
+  return { api, escritas, banco };
+}
+test("toques rápidos, desmarcação e nova tarefa preservam a lista enquanto a rede responde fora de ordem", async () => {
+  const { api, escritas, banco } = servidorLento();
+  const tela = await render(<Checklist api={api} festaId="42" />);
+  await fireEvent.press(await screen.findByLabelText("Motor"));
+  await fireEvent.press(screen.getByLabelText("Lona"));
+  expect(screen.getByText("2 de 2 prontos")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Motor"));
+  expect(screen.getByText("1 de 2 prontos")).toBeTruthy();
+  expect(escritas).toHaveLength(2);
+  await fireEvent.changeText(screen.getByLabelText("Outra tarefa"), "Corda");
+  await fireEvent.press(screen.getByLabelText("Adicionar ao checklist"));
+  await act(async () => escritas[2].concluir());
+  expect(screen.getByText("1 de 3 prontos")).toBeTruthy();
+  await act(async () => escritas[1].concluir());
+  await act(async () => escritas[0].concluir());
+  expect(screen.getByText("1 de 3 prontos")).toBeTruthy();
+  expect(screen.queryByText("Carregando checklist…")).toBeNull();
+  expect(api.mock.calls.filter(([,opcoes]) => !opcoes)).toHaveLength(1);
+  // Sai da festa com o segundo PUT da mesma tarefa ainda pendente.
+  await tela.unmount();
+  await render(<Checklist api={api} festaId="42" />);
+  await act(async () => escritas[3].concluir());
+  expect(await screen.findByText("1 de 3 prontos")).toBeTruthy();
+  expect(banco.map(t => t.feito)).toEqual([false, true, false]);
+  expect(api.mock.calls.filter(([,opcoes]) => !opcoes)).toHaveLength(2);
+});
+test("uma falha devolve a marcação confirmada e permite repetir só aquele item", async () => {
+  const { api, escritas } = servidorLento();
+  await render(<Checklist api={api} festaId="9" />);
+  await fireEvent.press(await screen.findByLabelText("Motor"));
+  await fireEvent.press(screen.getByLabelText("Lona"));
+  await act(async () => escritas[1].concluir());
+  await act(async () => escritas[0].falhar(Error("Conexão caiu.")));
+  expect(screen.getByText("1 de 2 prontos")).toBeTruthy();
+  expect(screen.getByText(/Conexão caiu/)).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Tentar salvar Motor"));
+  await act(async () => escritas[2].concluir());
+  expect(screen.getByText("2 de 2 prontos")).toBeTruthy();
+  expect(screen.queryByText(/Conexão caiu/)).toBeNull();
+  expect(api.mock.calls.filter(([,opcoes]) => !opcoes)).toHaveLength(1);
 });

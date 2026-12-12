@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
-import { Aviso, Botao, Campo, s } from "./ui";
+import React, { useEffect, useState } from "react";
+import { Linking, Text, View } from "react-native";
+import { Aviso, Botao, s } from "./ui";
 import { civil, dataBR, reais } from "./tempo";
 
 export function mensagem(festa, tipo) {
@@ -63,43 +63,7 @@ export function useConsulta(api, caminho, ciclo) {
     recarregar: () => repetir(n => n + 1),
   };
 }
-export function Checklist({ api, festaId }) {
-  const base = "/api/agendamentos/" + festaId + "/checklist";
-  const [nova, setNova] = useState(""), [erro, setErro] = useState(""), [ocupado, setOcupado] = useState(false);
-  const bloqueio = useRef(false);
-  const { dados, erro: erroConsulta, recarregar } = useConsulta(api, base);
-  async function gravar(caminho, method, data) {
-    if (bloqueio.current) return;
-    bloqueio.current = true;
-    setOcupado(true);
-    setErro("");
-    try {
-      await api(caminho, { method, data });
-      if (method === "POST") setNova("");
-      recarregar();
-    } catch (e) { setErro(e.message); recarregar(); }
-    finally { bloqueio.current = false; setOcupado(false); }
-  }
-  return <View style={s.card}>
-    <Text style={s.h2}>Checklist da festa</Text>
-    <Aviso text={erroConsulta || erro} />
-    {erroConsulta && <Botao text="Recarregar checklist" onPress={recarregar} />}
-    {!dados && !erroConsulta && <Text style={s.muted}>Carregando checklist…</Text>}
-    {dados && <>
-      <Text style={s.muted}>{dados.filter(t => t.feito).length} de {dados.length} prontos</Text>
-      {dados.map(t => <Pressable key={t.chave} accessibilityRole="checkbox" accessibilityLabel={t.descricao}
-        accessibilityState={{ checked: t.feito, disabled: ocupado }} disabled={ocupado}
-        onPress={() => gravar(base + "/" + t.chave, "PUT", { feito: !t.feito })}
-        style={{ flexDirection: "row", alignItems: "center", minHeight: 44, gap: 10 }}>
-        <Text style={{ color: t.feito ? "#16724f" : "#45536b", fontSize: 24 }}>{t.feito ? "☑" : "☐"}</Text>
-        <Text style={[s.text, { flex: 1 }]}>{t.descricao}</Text>
-      </Pressable>)}
-      <Campo label="Outra tarefa" value={nova} set={setNova} />
-      <Botao text="Adicionar ao checklist" disabled={ocupado || !nova.trim()}
-        onPress={() => gravar(base, "POST", { descricao: nova.trim() })} />
-    </>}
-  </View>;
-}
+export { Checklist } from "./Checklist";
 
 export function Roteiro({ dia, setDia, api, ciclo, voltar, abrir }) {
   const { dados, erro, recarregar } = useConsulta(api, "/api/roteiro?dia=" + dia, ciclo);

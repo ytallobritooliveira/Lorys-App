@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import Financeiro from "../src/Financeiro";
 import FormFesta from "../src/FormFesta";
 
-jest.mock("expo-crypto", () => ({ randomUUID: () => "12345678-1234-4234-a234-123456789abc" }));
+jest.mock("expo-crypto", () => ({ randomUUID: jest.fn(() => "12345678-1234-4234-a234-123456789abc") }));
 
 const painel = {
   historico: [{ mes: "2032-02", entradas: 10000, saidas: 4100 }],
@@ -28,7 +28,7 @@ function vazio(mes) {
 }
 test("dashboard exibe caixa, origem e extrato; um toque na barra filtra o dia e a troca de mês limpa o filtro", async () => {
   const api = jest.fn(async (path) => (path.endsWith("02") ? painel : vazio("2032-03")));
-  await render(<Financeiro mesInicial="2032-02" api={api} />);
+  await render(<Financeiro diaInicial="2032-02-18" api={api} />);
   expect(await screen.findByText(/R\$\s*59,00/)).toBeTruthy();
   expect(screen.getByText("Pedidos do site")).toBeTruthy();
   expect(screen.getByText("Sinal · Festa #7 · Pedido do site · Pix")).toBeTruthy();
@@ -47,16 +47,16 @@ test("despesa registra valor em centavos com data escolhida e abre o extrato des
   const api = jest.fn(async (path) =>
     path.startsWith("/api/financeiro?") ? vazio(path.slice(-7)) : { id: "1" },
   );
-  await render(<Financeiro mesInicial="2032-02" api={api} />);
-  await fireEvent.press(screen.getByLabelText("+ Despesa"));
+  await render(<Financeiro diaInicial="2032-02-18" api={api} />);
+  expect(screen.getByDisplayValue("18/02/2032")).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText("Data do lançamento"), "30/02/2032");
   await fireEvent.changeText(screen.getByLabelText("Descrição da despesa"), "Diária João");
   await fireEvent.changeText(screen.getByLabelText("Valor da despesa (R$)"), "140,50");
   await fireEvent.press(screen.getByLabelText("Monitor"));
-  await fireEvent.press(screen.getByLabelText("Salvar lançamento"));
+  await fireEvent.press(screen.getByLabelText("Salvar despesa"));
   expect(screen.getByText("Dia inválido.")).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText("Data do lançamento"), "02/03/2032");
-  await fireEvent.press(screen.getByLabelText("Salvar lançamento"));
+  await fireEvent.press(screen.getByLabelText("Salvar despesa"));
   expect(api).toHaveBeenCalledWith("/api/financeiro/despesas", {
     method: "POST",
     data: {
@@ -71,7 +71,7 @@ test("despesa registra valor em centavos com data escolhida e abre o extrato des
 });
 test("erro de rede permite tentar de novo; lançamento antigo só entra após informar o dia", async () => {
   const api = jest.fn().mockRejectedValueOnce(Error("Sem conexão")).mockResolvedValue(painel);
-  await render(<Financeiro mesInicial="2032-02" api={api} />);
+  await render(<Financeiro diaInicial="2032-02-18" api={api} />);
   await fireEvent.press(await screen.findByLabelText("Recarregar financeiro"));
   await fireEvent.press(await screen.findByLabelText(/^Rosa · Festa/));
   expect(screen.getByDisplayValue("")).toBeTruthy();
@@ -137,4 +137,63 @@ test("a aba Financeiro abre uma tela própria e permite voltar à agenda", async
   await fireEvent.press(screen.getByLabelText("Agenda"));
   expect(await screen.findByLabelText("+ Nova festa")).toBeTruthy();
   expect(screen.queryByText("Saldo do mês")).toBeNull();
+});
+
+test("a agenda lança a despesa no dia selecionado e o financeiro a exibe como saída", async () => {
+  const App = require("../App").default;
+  const { requisitar } = require("../src/api");
+  let despesa;
+  requisitar.mockImplementation(async (path, opcoes) => {
+    if (path === "/api/financeiro/despesas") {
+      despesa = opcoes.data;
+      return { id: "15" };
+    }
+    if (path.startsWith("/api/financeiro?")) {
+      const mes = path.slice(-7), dados = vazio(mes);
+      dados.historico[0].saidas = despesa.valor_centavos;
+      dados.extrato = [{ ...despesa, chave: "d-15", valor: -despesa.valor_centavos }];
+      return dados;
+    }
+    return [];
+  });
+  await render(<App />);
+  await fireEvent.press(await screen.findByLabelText("Próximo"));
+  const dia = screen.getByLabelText(/^09\/\d{2}\/\d{4}$/);
+  const data = dia.props.accessibilityLabel;
+  await fireEvent.press(dia);
+  expect(screen.getByDisplayValue(data)).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText("Descrição da despesa"), "Combustível da entrega");
+  await fireEvent.changeText(screen.getByLabelText("Valor da despesa (R$)"), "72,60");
+  await fireEvent.press(screen.getByLabelText("Salvar despesa"));
+  expect(await screen.findByText(/72,60 salva em/)).toBeTruthy();
+  expect(despesa.data).toBe(data.split("/").reverse().join("-"));
+  expect(screen.getByLabelText("Valor da despesa (R$)").props.value).toBe("");
+  await fireEvent.press(screen.getByLabelText("Financeiro"));
+  expect(await screen.findByText("Combustível da entrega")).toBeTruthy();
+  expect(screen.getByText(/Saiu.*72,60/)).toBeTruthy();
+  expect(screen.getByDisplayValue(data)).toBeTruthy();
+});
+
+test("reenvio conserva a chave da despesa e um novo lançamento ganha outra chave", async () => {
+  const { randomUUID } = require("expo-crypto");
+  randomUUID.mockReturnValueOnce("primeira-chave").mockReturnValueOnce("segunda-chave");
+  const gravacoes = [];
+  const api = jest.fn(async (path, opcoes) => {
+    if (!opcoes) return vazio("2032-03");
+    gravacoes.push(opcoes.data);
+    if (gravacoes.length === 1) throw Error("Resposta perdida");
+    return { id: "1" };
+  });
+  await render(<Financeiro api={api} diaInicial="2032-03-09" />);
+  await fireEvent.changeText(screen.getByLabelText("Descrição da despesa"), "Gasolina");
+  await fireEvent.changeText(screen.getByLabelText("Valor da despesa (R$)"), "70");
+  await fireEvent.press(screen.getByLabelText("Salvar despesa"));
+  expect(screen.getByDisplayValue("Gasolina")).toBeTruthy();
+  expect(screen.getByText("Resposta perdida")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Salvar despesa"));
+  await fireEvent.changeText(screen.getByLabelText("Descrição da despesa"), "Sabão");
+  await fireEvent.changeText(screen.getByLabelText("Valor da despesa (R$)"), "20");
+  await fireEvent.press(screen.getByLabelText("Salvar despesa"));
+  expect(gravacoes[0]).toEqual(gravacoes[1]);
+  expect(gravacoes[2].chave_criacao).not.toBe(gravacoes[0].chave_criacao);
 });

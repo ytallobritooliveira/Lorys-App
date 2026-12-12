@@ -1,0 +1,115 @@
+import React, { useRef, useState, useEffect } from "react";
+import { Text, View } from "react-native";
+import { randomUUID } from "expo-crypto";
+import { centavos, dataBR, dataISO, reais } from "./tempo";
+import { Botao, Campo, Opcoes, Aviso, s } from "./ui";
+
+const categorias = ["Gasolina", "Sabão", "Manutenção", "Monitor", "Outros"];
+
+export default function Lancamento({ api, diaInicial, movimento, aoSalvar, cancelar }) {
+  const [dataDigitada, setData] = useState(null);
+  useEffect(() => setData(null), [diaInicial]);
+  const data = dataDigitada ?? (movimento ? "" : dataBR(diaInicial));
+  const [valor, setValor] = useState(""),
+    [descricao, setDescricao] = useState("");
+  const [categoria, setCategoria] = useState(categorias[0]),
+    [confirmacao, setConfirmacao] = useState("");
+  const chave = useRef(null);
+  const [erro, setErro] = useState(""),
+    [busy, setBusy] = useState(false),
+    enviando = useRef(false);
+  async function salvar() {
+    if (enviando.current) return;
+    enviando.current = true;
+    setBusy(true);
+    setErro("");
+    setConfirmacao("");
+    try {
+      const dia = dataISO(data);
+      if (movimento) {
+        await api("/api/financeiro/movimentos/" + movimento.id + "/data", {
+          method: "PUT",
+          data: { data: dia },
+        });
+      } else {
+        const quantia = centavos(valor);
+        if (!quantia || !descricao.trim()) throw Error("Informe a descrição e um valor maior que zero.");
+        if (!chave.current) chave.current = randomUUID();
+        await api("/api/financeiro/despesas", {
+          method: "POST",
+          data: {
+            chave_criacao: chave.current,
+            descricao: descricao.trim(),
+            data: dia,
+            categoria,
+            valor_centavos: quantia,
+          },
+        });
+        setConfirmacao("Despesa de " + reais(quantia) + " salva em " + dataBR(dia) + ".");
+        chave.current = null;
+        setDescricao("");
+        setValor("");
+        setData(null);
+      }
+      aoSalvar?.(dia);
+    } catch (e) {
+      setErro(e.message);
+    } finally {
+      enviando.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={s.card}>
+      <Text style={s.h2}>
+        {movimento ? movimento.categoria + " · " + movimento.descricao : "Despesas do dia"}
+      </Text>
+      {movimento && (
+        <Text style={s.text}>
+          Festa #{movimento.festa_id} · {reais(movimento.valor)}
+        </Text>
+      )}
+      <Campo
+        label="Data do lançamento"
+        value={data}
+        set={setData}
+        editable={!busy}
+        placeholder="DD/MM/AAAA"
+      />
+      {!movimento && (
+        <>
+          <Campo label="Descrição da despesa" value={descricao} set={setDescricao} editable={!busy} />
+          <Campo
+            label="Valor da despesa (R$)"
+            value={valor}
+            set={setValor}
+            editable={!busy}
+            keyboardType="decimal-pad"
+          />
+          <Opcoes
+            label="Categoria"
+            lista={categorias.map((c) => [c, c])}
+            value={categoria}
+            set={setCategoria}
+            disabled={busy}
+          />
+        </>
+      )}
+      <Aviso text={erro} />
+      {!!confirmacao && (
+        <Text style={s.label} accessibilityLiveRegion="polite">
+          {confirmacao}
+        </Text>
+      )}
+      <View style={s.row}>
+        <Botao
+          primary
+          text={movimento ? "Salvar lançamento" : "Salvar despesa"}
+          disabled={busy}
+          onPress={salvar}
+        />
+        {cancelar && <Botao text="Cancelar" disabled={busy} onPress={cancelar} />}
+      </View>
+    </View>
+  );
+}
