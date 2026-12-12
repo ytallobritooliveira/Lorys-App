@@ -8,6 +8,7 @@ const {
   conferirVersao,
 } = require("./dados");
 const estoque = require("./estoque");
+const { datasDoRecebimento } = require("./financeiro");
 const { mesmoDiaEmSaoPaulo } = require("./disponibilidade");
 const { despacharAvisos } = require("./notificacoes");
 const {
@@ -178,6 +179,7 @@ async function salvar(chave, p, origem = "manual") {
       p.pago ?? false,
       texto(p.forma_pagamento ?? "", "a forma de pagamento", 60),
     ];
+    if (origem !== "site") await datasDoRecebimento(p, t);
     let agendamentoId;
     if (antigo) {
       await linhas(

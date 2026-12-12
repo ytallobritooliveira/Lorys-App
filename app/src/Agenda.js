@@ -2,10 +2,9 @@ import React from "react";
 import { View, Text, Pressable } from "react-native";
 import { s, Botao, Situacao, cor, coresSituacao } from "./ui";
 import { Mensagens, Checklist } from "./Operacao";
-import ResumoFinanceiro from "./ResumoFinanceiro";
 import { civil, diasMes, diasDaFesta, trocarMes, dataBR, reais } from "./tempo";
 
-export function Agenda({ dia, setDia, festas, nova, abrir, roteiro, carregando, falha }) {
+export function Agenda({ dia, setDia, festas, nova, abrir, roteiro }) {
   const mes = dia.slice(0, 7),
     dias = diasMes(mes);
   const turno = festas.filter((a) => diasDaFesta(a, dia));
@@ -96,7 +95,6 @@ export function Agenda({ dia, setDia, festas, nova, abrir, roteiro, carregando, 
         ))}
         <View style={s.row}><Situacao status="confirmado" /><Situacao status="pendente" /></View>
       </View>
-      <ResumoFinanceiro festas={festas} mes={mes} mesTexto={mesTexto} carregando={carregando} falha={falha} />
       <View style={s.between}><Text style={[s.h2, { flex: 1 }]}>Festas de {dataBR(dia)}</Text>
         <Botao text="Roteiro do dia" onPress={roteiro} /></View>
       {!turno.length && <Text style={s.muted}>Nenhuma festa neste dia.</Text>}

@@ -48,7 +48,7 @@ export function Mensagens({ festa }) {
   </View>;
 }
 
-function useConsulta(api, caminho, ciclo) {
+export function useConsulta(api, caminho, ciclo) {
   const [resposta, salvar] = useState(null), [tentativa, repetir] = useState(0);
   useEffect(() => {
     let ativa = true;

@@ -14,6 +14,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Roteiro } from "./src/Operacao";
 import { Agenda, Detalhe } from "./src/Agenda";
+import Financeiro from "./src/Financeiro";
 import FormFesta from "./src/FormFesta";
 import FormEstoque from "./src/FormEstoque";
 import Pendentes from "./src/Pendentes";
@@ -87,7 +88,6 @@ function Gestao() {
     [erro, setErro] = useState(""),
     [busy, setBusy] = useState(false);
   const [pendentes, setPendentes] = useState(null);
-  const [mesCarregado, setMesCarregado] = useState(null);
   const [retornoPedido, setRetornoPedido] = useState("");
   const [busca, setBusca] = useState(""),
     [carga, setCarga] = useState(false),
@@ -97,6 +97,7 @@ function Gestao() {
     geracao = useRef(0);
   const mes = dia.slice(0, 7);
   const emPendentes = rota.nome === "pendentes";
+  const emFinanceiro = rota.nome === "financeiro";
   function ir(nome, registro) {
     setErro("");
     setRetornoPedido("");
@@ -117,7 +118,6 @@ function Gestao() {
     setRota((atual) => sessaoVencida && atual.nome === "pendentes" ? atual : { nome: "agenda" });
     setEstoque([]);
     setFestas([]);
-    setMesCarregado(null);
     setPendentes(null);
     setRetornoPedido("");
     setErro("");
@@ -142,7 +142,7 @@ function Gestao() {
       .catch(() => setToken(null));
   }, []);
   useEffect(() => {
-    if (!token) return;
+    if (!token || emFinanceiro) return;
     const seq = ++geracao.current;
     setCarga(true);
     setErro("");
@@ -156,7 +156,6 @@ function Gestao() {
       if (seq === geracao.current) {
         setEstoque(e);
         setFestas(f);
-        setMesCarregado(mes);
       }
     }
     carregar()
@@ -169,7 +168,7 @@ function Gestao() {
     return () => {
       geracao.current++;
     };
-  }, [token, mes, ciclo, api, emPendentes]);
+  }, [token, mes, ciclo, api, emPendentes, emFinanceiro]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") atualizar();
@@ -309,7 +308,7 @@ function Gestao() {
             }}
           />
         )}
-        {carga && !edita && (
+        {carga && !edita && !emFinanceiro && (
           <Text style={s.muted} accessibilityLiveRegion="polite">
             {emPendentes ? "Carregando pedidos pendentes…" : "Atualizando agenda e estoque…"}
           </Text>
@@ -319,13 +318,12 @@ function Gestao() {
             dia={dia}
             setDia={setDia}
             festas={festas}
-            carregando={carga || mesCarregado !== mes}
-            falha={!!erro}
             roteiro={() => ir("roteiro")}
             nova={() => ir("formFesta")}
             abrir={abrir}
           />
         )}
+        {emFinanceiro && <Financeiro api={api} mesInicial={mes} ciclo={ciclo} />}
         {rota.nome === "roteiro" && <Roteiro api={api} dia={dia} setDia={setDia} ciclo={ciclo} abrir={abrir} voltar={() => ir("agenda")} />}
         {emPendentes && (
           <Pendentes api={api} pedidos={pendentes} ocupado={busy || carga} recarregar={atualizar}
@@ -411,8 +409,8 @@ function Gestao() {
         <View style={s.nav}>
           <Botao
             text="Agenda"
-            primary={rota.nome !== "estoque" && !emPendentes}
-            style={{ flex: 1 }}
+            primary={rota.nome !== "estoque" && !emPendentes && !emFinanceiro}
+            style={{ flex: 1, paddingHorizontal: 2 }}
             onPress={() => {
               ir("agenda");
               atualizar();
@@ -421,18 +419,20 @@ function Gestao() {
           <Botao
             text="Pendentes"
             primary={emPendentes}
-            style={{ flex: 1 }}
+            style={{ flex: 1, paddingHorizontal: 2 }}
             onPress={abrirPendentes}
           />
           <Botao
             text="Estoque"
             primary={rota.nome === "estoque"}
-            style={{ flex: 1 }}
+            style={{ flex: 1, paddingHorizontal: 2 }}
             onPress={() => {
               ir("estoque");
               atualizar();
             }}
           />
+          <Botao text="Financeiro" primary={emFinanceiro} style={{ flex: 1, paddingHorizontal: 2 }}
+            onPress={() => ir("financeiro")} />
         </View>
       )}
     </>

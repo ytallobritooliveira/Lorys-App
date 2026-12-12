@@ -3,7 +3,15 @@ const operacao = require("../services/operacao");
 const agenda = require("../services/agenda");
 const estoque = require("../services/estoque");
 const { numero, texto, exigir, linhas } = require("../services/dados");
+const financeiro = require("../services/financeiro");
 const router = express.Router();
+
+router.get("/financeiro", async (req, res) => res.json(await financeiro.painel(req.query.mes)));
+router.post("/financeiro/despesas", async (req, res) => res.status(201).json(await financeiro.despesa(req.body)));
+router.put("/financeiro/movimentos/:id/data", async (req, res) => {
+  await financeiro.datar(req.params.id, req.body.data);
+  res.sendStatus(204);
+});
 
 router.get("/roteiro", async (req, res) => res.json(await operacao.roteiro(req.query.dia)));
 router.get("/agendamentos/:id/checklist", async (req, res) =>
