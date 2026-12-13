@@ -32,7 +32,7 @@ button:disabled { cursor: default; opacity: .53; }
 .primario { color: white; background: var(--azul); }
 .primario:hover { background: #143862; }
 .secundario,.pedido-secundario { color: var(--azul); background: white; border-color: var(--borda); }
-.capa { background: var(--ceu); border-bottom: 1px solid #c6dcee; }
+.capa { position: relative; background: #e6f2fd; border-bottom: 1px solid #c6dcee; }
 .capa-grade { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7%; padding-block: clamp(40px, 6vw, 88px); }
 .local { color: var(--azul); font-size: .9rem; font-weight: 750; margin-bottom: 14px; }
 h1 { font-size: clamp(2.7rem, 5.7vw, 5.4rem); line-height: .99; letter-spacing: -.065em; }
@@ -68,10 +68,9 @@ textarea { resize: vertical; }
 .como li { border-top: 3px solid #d5e6f4; padding-top: 15px; color: var(--suave); }
 .como li strong { display: block; margin-bottom: 5px; color: var(--tinta); }
 .orcamento { background: #fbf0f4; }
-.orcamento-grade { display: grid; grid-template-columns: minmax(0,.7fr) minmax(0,1.3fr); gap: clamp(28px,6vw,96px); align-items: start; }
+.orcamento-grade { display: grid; grid-template-columns: minmax(0,.7fr) minmax(0,1.3fr); grid-template-rows: auto auto 1fr; column-gap: clamp(28px,6vw,96px); align-items: start; }
 .introducao { display: contents; }
 .introducao h2,.introducao > p,.atendimento { grid-column: 1; }
-.orcamento-grade { row-gap: 0; grid-template-rows: auto auto 1fr; }
 .introducao > p { max-width: 38ch; }
 .atendimento { border-top: 1px solid #dbcbd2; margin-top: 28px; padding-top: 18px; }
 .atendimento p { margin: 10px 0; color: var(--suave); }
@@ -126,7 +125,6 @@ footer a { margin-left: auto; }
   .produto h3 { font-size: 1rem; }
   .como ol,.orcamento-grade { grid-template-columns: 1fr; gap: 16px; }
   .introducao > p { margin: 0; }
-  .introducao h2 br { display: none; }
   .orcamento-grade > *,#pedido-festa { grid-column: 1; }
   #pedido-festa { grid-row: 3; }
   .atendimento { grid-row: 4; margin-top: 0; }
@@ -137,7 +135,6 @@ footer a { margin-left: auto; }
   .dupla { gap: 8px; }
   .dupla input { padding-inline: 7px; }
 }
-.capa { position: relative; background: #e6f2fd; }
 .capa::after { content: ""; position: absolute; inset: auto 0 -9px; height: 12px; background: radial-gradient(ellipse at top,#e6f2fd 61%,transparent 66%) left top / 28px 12px repeat-x; }
 .foto-capa::before { content: ""; position: absolute; z-index: 1; width: 66px; height: 22px; left: 14%; top: -8px; background: #ffd77bdf; transform: rotate(-8deg); }
 .escolha-hora { min-height: 46px; padding: 7px 14px; background: #f6f8ff; border: 1px solid #9baac1; border-radius: 9px; font-weight: 750; font-variant-numeric: tabular-nums; text-align: left; }

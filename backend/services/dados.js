@@ -58,7 +58,6 @@ function conferirVersao(atual, versao) {
   );
 }
 module.exports = {
-  ErroAPI,
   exigir,
   linhas,
   escrita,

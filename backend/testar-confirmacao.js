@@ -4,7 +4,7 @@ const { QueryTypes } = require("sequelize");
 const banco = require("./config/banco");
 const Brinquedo = require("./models/Brinquedo");
 const Variacao = require("./models/Variacao");
-const { confirmarAgendamento } = require("./services/confirmarAgendamento");
+const { situacao } = require("./services/agenda");
 
 async function prepararCenario() {
   return banco.transaction(async (transaction) => {
@@ -73,8 +73,8 @@ async function testar() {
     // Inicia as duas tentativas sem esperar a primeira acabar.
     // allSettled guarda os dois resultados, inclusive o erro esperado.
     const resultados = await Promise.allSettled([
-      confirmarAgendamento(idA),
-      confirmarAgendamento(idB),
+      situacao(idA, "confirmado"),
+      situacao(idB, "confirmado"),
     ]);
 
     const sucessos = resultados.filter(r => r.status === "fulfilled");
@@ -93,18 +93,18 @@ async function testar() {
 
     // Novo clique na festa vencedora deve continuar dando sucesso.
     const vencedora = sucessos[0].value;
-    const repetida = await confirmarAgendamento(vencedora.id);
+    const repetida = await situacao(vencedora.id, "confirmado");
     assert.equal(repetida.status, "confirmado");
     console.log("OK: repetir o clique na festa confirmada é seguro.");
 
-    // Conferimos o que FICOU GRAVADO no Neon.
+    // Confira a situação que cada transação gravou no banco.
     const festas = await banco.query(`
       SELECT status FROM agendamento WHERE id IN ($1, $2)
     `, { bind: [idA, idB], type: QueryTypes.SELECT });
 
     const situacoes = festas.map(festa => festa.status).sort();
     assert.deepEqual(situacoes, ["confirmado", "pendente"]);
-    console.log("OK: o Neon guardou uma festa confirmada e uma pendente.");
+    console.log("OK: o banco guardou uma festa confirmada e uma pendente.");
   } finally {
     await limparCenario(cenario);
   }
@@ -115,4 +115,4 @@ testar()
     console.error("Teste falhou:", erro.message);
     process.exitCode = 1;
   })
-  .finally(() => banco.close());    
+  .finally(() => banco.close());

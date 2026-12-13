@@ -51,6 +51,23 @@ class Formulario(unittest.TestCase):
         self.pedidos.append(route.request.post_data_json)
         route.fulfill(status=self.respostas.pop(0), json={"mensagem": "Recebido", "erro": "Tente de novo"})
 
+    def test_icones_do_site(self):
+        ico = self.page.locator('head link[rel="icon"][type="image/x-icon"]')
+        self.assertEqual(ico.get_attribute("href"), "/favicon.ico")
+        resposta = self.page.request.get(ico.evaluate("link => link.href"))
+        self.assertEqual(resposta.status, 200)
+        self.assertEqual(resposta.body()[:4], b"\x00\x00\x01\x00")
+        for seletor, tamanho in [('link[rel="icon"][type="image/png"]', 96), ('link[rel="apple-touch-icon"]', 180)]:
+            link = self.page.locator("head " + seletor)
+            self.assertEqual(link.get_attribute("sizes"), f"{tamanho}x{tamanho}")
+            dimensoes = link.evaluate("""async link => {
+                const img = new Image();
+                img.src = link.href;
+                await img.decode();
+                return [img.naturalWidth, img.naturalHeight];
+            }""")
+            self.assertEqual(dimensoes, [tamanho, tamanho])
+
     def calendario(self, route):
         q = parse_qs(urlparse(route.request.url).query)
         mes = q["mes"][0]

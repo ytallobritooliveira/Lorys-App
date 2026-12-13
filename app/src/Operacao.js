@@ -24,7 +24,7 @@ export function mensagem(festa, tipo) {
   }
   return "https://wa.me/" + numero + "?text=" + encodeURIComponent(texto);
 }
-export const destinoMaps = endereco =>
+const destinoMaps = endereco =>
   "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(endereco);
 
 export function Mensagens({ festa }) {
