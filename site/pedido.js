@@ -14,7 +14,7 @@
     let carregando = false;
     let enviando = false;
     let anterior;
-    let modeloDoCatalogo = "";
+    let modeloDoCatalogo = null;
     const calendario = prepararCalendario(form);
 
     function atualizarEscolhas() {
@@ -68,14 +68,17 @@
     function chaveModelo(nome) {
         return normalizar(nome).replace(/\b(de|padrao)\b/g, "").replace(/metros?\b/g, "m")
             .replace(/[^a-z0-9]/g, "").replace(/(\d)m$/, "$1")
-            .replace(/^mesapebolim/, "pebolim").replace(/^pingpong/, "pinguepongue");
+            .replace(/^mesapebolim/, "pebolim").replace(/^pingpong/, "pinguepongue")
+            .replace(/^fliperama(?:grande)?32(?:pol(?:egadas?)?)?$/, "fliperama32");
     }
     function escolherDoCatalogo() {
         if (!modeloDoCatalogo) return;
-        const titulo = modeloDoCatalogo;
-        modeloDoCatalogo = "";
-        const alvo = chaveModelo(titulo);
-        const modelos = opcoes.filter(v => chaveModelo(v.nome + " " + v.descricao) === alvo || chaveModelo(v.nome) === alvo);
+        const { titulo, modelo } = modeloDoCatalogo;
+        modeloDoCatalogo = null;
+        const alvo = chaveModelo(modelo || titulo);
+        // Um cartão com modelo explícito nunca deve selecionar outro tamanho da família.
+        const modelos = opcoes.filter(v => chaveModelo(v.nome + " " + v.descricao) === alvo ||
+            (!modelo && chaveModelo(v.nome) === alvo));
         if (modelos.length !== 1) {
             estadoCatalogo.textContent = modelos.length ? "Escolha a variação de " + titulo + "." :
                 titulo + " está fora da seleção de locação no momento. Confira os modelos disponíveis abaixo.";
@@ -96,7 +99,7 @@
         link.className = "datas-produto";
         link.setAttribute("aria-label", "Consultar datas de " + titulo);
         link.onclick = () => {
-            modeloDoCatalogo = titulo;
+            modeloDoCatalogo = { titulo, modelo: card.dataset.modelo };
             if (opcoes.length) escolherDoCatalogo();
             else carregarCatalogo();
         };

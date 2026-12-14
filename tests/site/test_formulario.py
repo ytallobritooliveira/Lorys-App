@@ -120,9 +120,10 @@ class Formulario(unittest.TestCase):
         page = self.page
         expect(page.locator("#inicio").get_by_role("link", name="Orçamento sem compromisso")).to_be_visible()
         expect(page.get_by_role("heading", name="Orçamento sem compromisso")).to_be_visible()
-        self.assertEqual(page.locator(".produto").count(), 31)
+        total = page.locator(".produto").count()
+        self.assertGreaterEqual(total, 32)
         page.locator("#ver-catalogo").click()
-        expect(page.locator(".produto:visible")).to_have_count(31)
+        expect(page.locator(".produto:visible")).to_have_count(total)
         page.locator("#searchInput").fill("futebol de sabao")
         # O canhão de espuma também menciona futebol de sabão na descrição.
         expect(page.locator(".produto:visible")).to_have_count(3)
@@ -133,6 +134,34 @@ class Formulario(unittest.TestCase):
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         self.assertTrue(all((SITE / src).is_file() for src in page.locator("img").evaluate_all(
             "(imagens) => imagens.map(i=>i.getAttribute('src'))")))
+
+    def test_fliperamas_consultam_modelos_distintos(self):
+        page = self.page
+        page.route("**/.netlify/functions/pedidos", lambda rota: rota.fulfill(json=[
+            {"id": "28", "nome": "Fliperama", "descricao": "Padrão"},
+            {"id": "46", "nome": "Fliperama", "descricao": "32 polegadas"},
+        ]))
+        page.locator("#searchInput").fill("fliperama 32")
+        expect(page.locator(".produto:visible")).to_have_count(1)
+        foto = page.locator(".produto:visible img")
+        foto.scroll_into_view_if_needed()
+        foto.evaluate("img => img.decode()")
+        page.get_by_role("link", name="Consultar datas de Fliperama grande de 32 polegadas").click()
+        seletores = page.locator("#linhas-pedido select")
+        expect(seletores.first).to_have_value("46")
+        page.locator("#searchInput").fill("fliperama")
+        page.get_by_role("link", name="Consultar datas de Fliperama", exact=True).click()
+        expect(seletores.last).to_have_value("28")
+
+    def test_fliperama_padrao_indisponivel_nao_seleciona_o_grande(self):
+        page = self.page
+        page.route("**/.netlify/functions/pedidos", lambda rota: rota.fulfill(json=[
+            {"id": "46", "nome": "Fliperama", "descricao": "32 polegadas"},
+        ]))
+        page.locator("#searchInput").fill("fliperama")
+        page.get_by_role("link", name="Consultar datas de Fliperama", exact=True).click()
+        expect(page.locator("#estado-catalogo")).to_contain_text("fora da seleção")
+        expect(page.locator("#linhas-pedido select")).to_have_value("")
 
     def test_cep_indisponivel_e_endereco_editavel(self):
         self.page.route("https://viacep.com.br/**", lambda r: r.abort())

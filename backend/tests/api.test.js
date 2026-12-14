@@ -97,13 +97,19 @@ test("API de gestão com PostgreSQL", async (t) => {
   );
   await t.test("cadastro e validação das variações", async () => {
     const catalogo = await ok("GET", estoque);
-    assert.equal(catalogo.length, 31);
+    assert.equal(catalogo.length, 32);
     assert.ok(catalogo.every(item => item.qtd_total === 0));
+    const fliperamas = catalogo.filter(item => item.nome === "Fliperama");
+    assert.deepEqual(fliperamas.map(item => item.descricao).sort(), ["32 polegadas", "Padrão"]);
+    const grande = fliperamas.find(item => item.descricao === "32 polegadas");
+    await ok("PUT", estoque + "/" + grande.id, { ...grande, qtd_total: 1 });
+    await require("../migrations/014-fliperama-32").up({ context: banco });
     const futebol = catalogo.find(item => item.descricao === "8 × 4 m");
     await ok("PUT", estoque + "/" + futebol.id, { ...futebol, descricao: "8 x 4 metros", qtd_total: 3, qtd_manutencao: 1 });
     await require("../migrations/008-importar-catalogo").up({ context: banco });
     const reaplicado = await ok("GET", estoque);
-    assert.equal(reaplicado.length, 31);
+    assert.equal(reaplicado.length, catalogo.length);
+    assert.equal(reaplicado.find(item => item.id === grande.id).qtd_total, 1);
     assert.equal(reaplicado.find(v => v.id === futebol.id).qtd_manutencao, 1);
     assert.equal(reaplicado.find(v => v.id === futebol.id).qtd_total, 3);
     v = await ok("POST", estoque, modelo);
@@ -121,7 +127,7 @@ test("API de gestão com PostgreSQL", async (t) => {
         .status,
       400,
     );
-    assert.equal((await ok("GET", estoque)).length, 33);
+    assert.equal((await ok("GET", estoque)).length, catalogo.length + 2);
   });
   await t.test("lista privada de pendentes atravessa meses e acompanha as decisões", async () => {
     const rota = "/api/pendentes";
@@ -392,6 +398,7 @@ test("API de gestão com PostgreSQL", async (t) => {
     }), { ip });
     const ultimaUnidade = await ok("POST", estoque, { ...modelo, descricao: "Uma em operação", qtd_total: 3, qtd_manutencao: 2 });
     const catalogo = await (await ponte("GET")).json();
+    assert.deepEqual(catalogo.filter(i => i.nome === "Fliperama").map(i => i.descricao), ["32 polegadas"]);
     assert.equal(catalogo.find(i => i.id === ultimaUnidade.id).permite_quantidade, false);
     assert.equal(catalogo.find(i => i.descricao === "8 x 4 metros").permite_quantidade, true);
     assert.ok(catalogo.some((i) => i.id === String(v.id)));

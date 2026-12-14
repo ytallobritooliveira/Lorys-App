@@ -58,6 +58,7 @@ textarea { resize: vertical; }
 .produtos { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 18px; }
 .produto { overflow: hidden; border: 1px solid #e1ddda; border-radius: 17px; background: white; }
 .produto img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--ceu); }
+.produto img.foto-vertical { object-fit: contain; }
 .produto > div { padding: 17px; }
 .produto h3 { font-size: 1.16rem; letter-spacing: -.02em; }
 .produto p { font-size: .91rem; color: var(--suave); margin-top: 8px; }
