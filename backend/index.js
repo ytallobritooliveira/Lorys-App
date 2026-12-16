@@ -18,7 +18,7 @@ app.use((req, res, next) => {
   next();
 });
 app.get("/", (req, res) =>
-  res.send("Olá, mundo! A API da Lory´s está funcionando."),
+  res.set("X-Lorys-Release", "sessoes-015").send("Olá, mundo! A API da Lory´s está funcionando."),
 );
 app.post(
   "/login",
@@ -55,9 +55,37 @@ app.use((err, req, res, next) => {
         : err.message;
   res.status(status).json({ erro: mensagem, codigo: err.code });
 });
-if (require.main === module)
+async function iniciar() {
+  // Executa somente as migrações aditivas desta publicação no banco já vinculado à API.
+  const banco = require("./config/banco");
+  await banco.transaction(async transaction => {
+    await banco.query("SELECT pg_advisory_xact_lock(174302, 1)", { transaction });
+    const [historico] = await banco.query('SELECT name FROM "SequelizeMeta"', { transaction });
+    const aplicadas = new Set(historico.map(m => m.name));
+    if (!aplicadas.has("013-editar-despesas.js")) throw Error("Revise a versão de origem.");
+
+    // Os comandos das duas migrações e o histórico são confirmados juntos.
+    const context = {
+      transaction: executar => executar(transaction),
+      query: (sql, opcoes) => banco.query(sql, { ...opcoes, transaction }),
+    };
+    for (const nome of ["014-fliperama-32.js", "015-sessoes-aparelho.js"]) {
+      if (aplicadas.has(nome)) continue;
+      await require("./migrations/" + nome).up({ context });
+      await banco.query('INSERT INTO "SequelizeMeta" (name) VALUES ($1)', {
+        bind: [nome], transaction,
+      });
+    }
+    await banco.query("SELECT id, usuario_id, versao_login, chave_hash, anterior_hash FROM sessao_aparelho LIMIT 0", { transaction });
+  });
   app.listen(process.env.PORT || 3000, () => {
     require("./services/notificacoes").despacharAvisos();
     console.log("API da Lory’s iniciada.");
   });
+}
+if (require.main === module) iniciar().catch(() => {
+  console.error("A atualização da agenda falhou. O serviço anterior deve permanecer ativo.");
+  process.exitCode = 1;
+  require("./config/banco").close();
+});
 module.exports = app;
