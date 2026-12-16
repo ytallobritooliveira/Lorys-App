@@ -46,13 +46,15 @@ O cálculo soma as quantidades em conflito por modelo. Em um pedido longo que at
 | [Banco](backend/migrations/) | PostgreSQL, Neon, Sequelize, Umzug | Guarda estoque, festas e lançamentos. As migrações registram a evolução do esquema. |
 | [App Android](app/) | React Native, Expo, EAS | Agenda, estoque, checklist, roteiro com Google Maps, contratos e gráficos financeiros. |
 
-O calendário público informa se a combinação de itens, dia e horários está livre. A área de gestão exige login com senha protegida por bcrypt e sessão JWT. No Android, o app guarda a sessão no SecureStore.
+O calendário público informa se a combinação de itens, dia e horários está livre. A área de gestão exige login com senha protegida por bcrypt e sessão JWT. No Android, cada aparelho guarda no SecureStore sua própria chave de renovação, que muda a cada uso. Sair encerra a sessão daquele aparelho. Trocar a senha invalida todas as sessões.
 
 ### Da confirmação ao pagamento
 
 A proprietária pode ajustar a sugestão de monitores, conferir o material no checklist da festa e abrir a rota de entrega. O contrato usa os dados da reserva e pode ser impresso ou compartilhado pelo Android.
 
-No financeiro, **a data do pagamento pode ser diferente da data da festa**. Por exemplo, um sinal recebido em novembro para uma festa de dezembro entra no caixa de novembro. O painel mostra o que entrou, o que saiu e quanto ainda falta receber.
+No financeiro, **a data do pagamento pode ser diferente da data da festa**. Por exemplo, um sinal recebido em novembro para uma festa de dezembro entra no caixa de novembro. O painel soma as entradas do mês por festa e mostra o cliente, o número da reserva e a data do evento.
+
+Em **Agenda → Festa → Recibo em PDF**, a proprietária escolhe o sinal, o pagamento ou o total recebido. O recibo usa as datas dos lançamentos e pode ser compartilhado, salvo ou impresso para assinatura.
 
 ## Executar localmente
 

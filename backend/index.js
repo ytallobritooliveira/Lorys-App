@@ -1,7 +1,7 @@
 require("dotenv").config();
 const express = require("express");
 const { rateLimit } = require("express-rate-limit");
-const { login, autenticar } = require("./controllers/authController");
+const { login, autenticar, renovar, sair } = require("./controllers/authController");
 const rotas = require("./routes/gestao");
 const app = express();
 app.disable("x-powered-by");
@@ -32,6 +32,8 @@ app.post(
   }),
   login,
 );
+app.post("/sessao/renovar", renovar);
+app.post("/sessao/sair", sair);
 app.get("/disponibilidade", rateLimit({
   windowMs: 60_000, limit: 240, keyGenerator: () => "calendario-publico",
   message: { erro: "Muitas consultas. Tente novamente em um minuto." },

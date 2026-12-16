@@ -22,7 +22,7 @@ import Pendentes from "./src/Pendentes";
 import { Botao, Campo, Aviso, cor, s } from "./src/ui";
 import { hoje, civil } from "./src/tempo";
 import { requisitar } from "./src/api";
-import * as sessao from "./src/sessao";
+import { abrirAcesso, guardarLogin } from "./src/acesso";
 import { observarAberturaDaNotificacao } from "./src/toqueNoAviso";
 
 function Login({ entrar }) {
@@ -37,9 +37,9 @@ function Login({ entrar }) {
     try {
       const r = await requisitar("/login", {
         method: "POST",
-        data: { email, senha },
+        data: { email, senha, lembrar: Platform.OS !== "web" },
       });
-      await entrar(r.token);
+      entrar(await guardarLogin(r));
     } catch (e) {
       setErro(e.message);
     } finally {
@@ -81,7 +81,7 @@ function Login({ entrar }) {
   );
 }
 function Gestao() {
-  const [token, setToken] = useState(undefined),
+  const [acesso, setAcesso] = useState(undefined),
     [dia, setDia] = useState(hoje),
     [rota, setRota] = useState({ nome: "agenda" });
   const [estoque, setEstoque] = useState([]),
@@ -114,8 +114,15 @@ function Gestao() {
   }, []);
   useEffect(() => observarAberturaDaNotificacao(abrirPendentes, atualizar), [abrirPendentes, atualizar]);
   const sair = useCallback(async (sessaoVencida = false) => {
+    if (!acesso.ativo()) return;
     geracao.current++;
-    setToken(null);
+    try {
+      await acesso.encerrar();
+    } catch {
+      setErro("Não foi possível apagar a sessão deste aparelho. Tente sair novamente.");
+      return;
+    }
+    setAcesso(null);
     setRota((atual) => sessaoVencida && atual.nome === "pendentes" ? atual : { nome: "agenda" });
     setEstoque([]);
     setFestas([]);
@@ -123,27 +130,23 @@ function Gestao() {
     setRetornoPedido("");
     setErro("");
     setBusca("");
-    await sessao.apagar();
-  }, []);
+  }, [acesso]);
   const api = useCallback(
     async (caminho, opcoes = {}) => {
       try {
-        return await requisitar(caminho, { ...opcoes, token });
+        return await acesso.enviar(caminho, opcoes);
       } catch (e) {
-        if (e.status === 401) await sair(true);
+        if (e.status === 401 && acesso.ativo()) await sair(true);
         throw e;
       }
     },
-    [token, sair],
+    [acesso, sair],
   );
   useEffect(() => {
-    sessao
-      .ler()
-      .then((t) => setToken(t || null))
-      .catch(() => setToken(null));
+    abrirAcesso().then(setAcesso).catch(() => setAcesso(null));
   }, []);
   useEffect(() => {
-    if (!token || emFinanceiro) return;
+    if (!acesso || emFinanceiro) return;
     const seq = ++geracao.current;
     setCarga(true);
     setErro("");
@@ -169,7 +172,7 @@ function Gestao() {
     return () => {
       geracao.current++;
     };
-  }, [token, mes, ciclo, api, emPendentes, emFinanceiro]);
+  }, [acesso, mes, ciclo, api, emPendentes, emFinanceiro]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") atualizar();
@@ -185,12 +188,12 @@ function Gestao() {
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (rota.nome === "agenda" || !token) return false;
+      if (rota.nome === "agenda" || !acesso) return false;
       voltar();
       return true;
     });
     return () => sub.remove();
-  }, [rota.nome, token]);
+  }, [rota.nome, acesso]);
   async function salvarFesta(p) {
     const a = rota.registro;
     const nova = await api("/api/agendamentos" + (a ? "/" + a.id : ""), {
@@ -253,20 +256,15 @@ function Gestao() {
       setErro(e.message);
     }
   }
-  if (token === undefined)
+  if (acesso === undefined)
     return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "white", gap: 18 }}>
       <Image accessibilityLabel="Lory’s Brinquedos" style={{ width: 174, height: 174 }} source={require("./assets/logo-lorys.png")} />
       <ActivityIndicator accessibilityLabel="Abrindo sessão" color={cor.pink} />
     </View>;
-  if (!token)
+  if (!acesso)
     return (
       <ScrollView keyboardShouldPersistTaps="handled">
-        <Login
-          entrar={async (t) => {
-            await sessao.guardar(t);
-            setToken(t);
-          }}
-        />
+        <Login entrar={setAcesso} />
       </ScrollView>
     );
   const edita = rota.nome.startsWith("form");

@@ -126,25 +126,32 @@ function Historico({ meses, selecionar }) {
   );
 }
 
-function Origens({ extrato }) {
-  const origens = new Map();
+function identificarFesta(item) {
+  const data = item.data_festa ? " · " + dataBR(item.data_festa) : "";
+  return "Festa #" + item.festa_id + data;
+}
+
+function EntradasPorFesta({ extrato }) {
+  const festas = new Map();
   let total = 0;
   for (const item of extrato) {
     if (item.valor <= 0) continue;
-    const canal = item.origem === "site" ? "Pedidos do site" : "Festas da agenda";
-    origens.set(canal, (origens.get(canal) || 0) + item.valor);
+    // O sinal e a quitação podem cair no mesmo mês. O nome pode se repetir.
+    const id = item.festa_id;
+    if (!festas.has(id)) festas.set(id, { item, valor: 0 });
+    festas.get(id).valor += item.valor;
     total += item.valor;
   }
   return (
     <View style={s.card}>
-      <Text style={s.h2}>De onde entrou</Text>
+      <Text style={s.h2}>Entradas por festa</Text>
       {total === 0 && <Text style={s.muted}>Sem entradas neste mês.</Text>}
-      {[...origens]
-        .sort((a, b) => b[1] - a[1])
-        .map(([nome, valor]) => (
-          <View key={nome} style={{ gap: 5 }}>
+      {[...festas.values()]
+        .sort((a, b) => b.valor - a.valor)
+        .map(({ item, valor }) => (
+          <View key={item.festa_id} style={{ gap: 5 }}>
             <View style={s.between}>
-              <Text style={s.text}>{nome}</Text>
+              <Text style={[s.text, { flex: 1 }]}>{item.cliente_festa || item.descricao} · {identificarFesta(item)}</Text>
               <Text style={s.label}>{reais(valor)}</Text>
             </View>
             <View style={css.traco}>
@@ -186,8 +193,7 @@ function Extrato({ dias, filtro, limpar, selecionarDespesa }) {
               {(i.festa_id || i.descricao !== i.categoria) && <Text style={s.muted}>
                 {[
                   i.categoria,
-                  i.festa_id && "Festa #" + i.festa_id,
-                  i.origem && (i.origem === "site" ? "Pedido do site" : "Agenda"),
+                  i.festa_id && identificarFesta(i),
                   i.forma,
                 ]
                   .filter(Boolean)
@@ -311,8 +317,8 @@ export default function Financeiro({ api, diaInicial, ciclo }) {
       {periodo && (
         <>
           <GraficoDiario dias={dias} selecionado={filtro} selecionar={setFiltro} />
+          <EntradasPorFesta extrato={dados.extrato} />
           <Extrato dias={dias} filtro={filtro} limpar={() => setFiltro(null)} selecionarDespesa={(item, acao) => setSelecao({ item, acao })} />
-          <Origens extrato={dados.extrato} />
           <Historico meses={dados.historico} selecionar={mudarMes} />
           {!!dados.sem_data.length && (
             <View style={s.card}>

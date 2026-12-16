@@ -22,7 +22,12 @@ const consulta = `SELECT a.*,
     FROM item_agendamento i JOIN variacao v ON v.id=i.variacao_id JOIN brinquedo b ON b.id=v.brinquedo_id
     WHERE i.agendamento_id=a.id), '[]'::jsonb) AS itens FROM agendamento a`;
 async function obter(chave, t) {
-  const [a] = await linhas(consulta + " WHERE a.id=$1", [id(chave)], t);
+  // Os pagamentos de todos os meses acompanham apenas o detalhe da festa.
+  const [a] = await linhas(`SELECT festa.*,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object(
+      'id',m.id::text,'tipo',m.tipo,'valor',m.valor,'data',m.data) ORDER BY m.id)
+      FROM movimento_festa m WHERE m.festa_id=festa.id), '[]'::jsonb) AS recebimentos
+    FROM (${consulta} WHERE a.id=$1) festa`, [id(chave)], t);
   exigir(a, "Festa não encontrada.", 404);
   return a;
 }

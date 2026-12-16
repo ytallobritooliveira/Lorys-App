@@ -30,11 +30,14 @@ async function painel(mes) {
     `
     WITH limites AS (SELECT $1::date AS inicio, $1::date + interval '1 month' AS fim),
     movimentos AS (
-      SELECT data, valor, tipo AS categoria, cliente AS descricao, origem, forma, festa_id::text, 'f-'||id AS chave,
+      SELECT m.data, m.valor, m.tipo AS categoria, m.cliente AS descricao, m.origem, m.forma,
+        m.festa_id::text, 'f-'||m.id AS chave, a.cliente_nome AS cliente_festa,
+        (a.inicio AT TIME ZONE 'America/Sao_Paulo')::date AS data_festa,
         NULL::text AS despesa_id, NULL::text AS descricao_despesa, NULL::integer AS versao
-      FROM movimento_festa, limites WHERE data >= inicio - interval '5 months' AND data < fim
+      FROM movimento_festa m JOIN agendamento a ON a.id=m.festa_id CROSS JOIN limites l
+      WHERE m.data >= l.inicio - interval '5 months' AND m.data < l.fim
       UNION ALL
-      SELECT data,-valor_centavos,categoria,coalesce(descricao,categoria),NULL,NULL,NULL,'d-'||id,id::text,descricao,versao
+      SELECT data,-valor_centavos,categoria,coalesce(descricao,categoria),NULL,NULL,NULL,'d-'||id,NULL,NULL,id::text,descricao,versao
       FROM despesas, limites WHERE NOT excluida AND data >= inicio - interval '5 months' AND data < fim
     ), meses AS (
       SELECT serie::date AS inicio FROM limites, generate_series(inicio - interval '5 months', inicio, interval '1 month') serie

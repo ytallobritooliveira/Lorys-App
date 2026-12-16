@@ -13,7 +13,7 @@ export function camposPendentes(festa, locadora) {
 }
 
 // Todos os valores vindos do cadastro entram como texto, inclusive nomes de brinquedos.
-function texto(valor) {
+export function texto(valor) {
   const caracteres = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   return String(valor ?? "").replace(/[&<>"']/g, c => caracteres[c]);
 }

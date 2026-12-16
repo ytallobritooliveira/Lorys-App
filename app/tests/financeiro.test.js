@@ -17,6 +17,7 @@ const painel = {
       origem: "site",
       forma: "Pix",
       festa_id: "7",
+      data_festa: "2032-03-12",
     },
     { chave: "d-1", data: "2032-02-15", valor: -4100, descricao: "Entrega", categoria: "Gasolina" },
   ],
@@ -33,8 +34,8 @@ test("dashboard exibe caixa, origem e extrato; um toque na barra filtra o dia e 
   expect(screen.getByText("Festas do mês · 3")).toBeTruthy();
   expect(screen.getByText("Confirmadas · 2")).toBeTruthy();
   expect(screen.getByText("Pedidos pendentes · 1")).toBeTruthy();
-  expect(screen.getByText("Pedidos do site")).toBeTruthy();
-  expect(screen.getByText("Sinal · Festa #7 · Pedido do site · Pix")).toBeTruthy();
+  expect(screen.getByText("Lia · Festa #7 · 12/03/2032")).toBeTruthy();
+  expect(screen.getByText("Sinal · Festa #7 · 12/03/2032 · Pix")).toBeTruthy();
   await fireEvent.press(screen.getByLabelText(/^29\/02\/2032, entradas/));
   expect(screen.getByText("Lia")).toBeTruthy();
   expect(screen.queryByText("Entrega")).toBeNull();
@@ -45,6 +46,19 @@ test("dashboard exibe caixa, origem e extrato; um toque na barra filtra o dia e 
   expect(screen.queryByText("Lia")).toBeNull();
   await fireEvent.press(screen.getByLabelText("Mês anterior"));
   expect(await screen.findByText("Lia")).toBeTruthy();
+});
+test("soma as parcelas da mesma festa e separa duas festas de uma cliente", async () => {
+  const sinal = painel.extrato[0];
+  const api = async () => ({ ...painel, extrato: [
+    sinal, { ...sinal, chave: "f-2", categoria: "Pagamento", valor: 2200 },
+    { ...sinal, chave: "f-3", valor: 4000, festa_id: "8", data_festa: "2032-03-14" },
+    { ...sinal, chave: "f-4", valor: -500, categoria: "Ajuste de recebimento" },
+  ] });
+  await render(<Financeiro diaInicial="2032-02-18" api={api} />);
+  expect(await screen.findByText("Lia · Festa #7 · 12/03/2032")).toBeTruthy();
+  expect(screen.getByText("Lia · Festa #8 · 14/03/2032")).toBeTruthy();
+  expect(screen.getByText(/^R\$\s*122,00$/)).toBeTruthy();
+  expect(screen.getByText(/^R\$\s*40,00$/)).toBeTruthy();
 });
 test("despesa registra valor em centavos com data escolhida e abre o extrato desse mês", async () => {
   const api = jest.fn(async (path) =>

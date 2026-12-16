@@ -581,12 +581,18 @@ test("API de gestão com PostgreSQL", async (t) => {
     await ok("POST", agenda, payload);
     let dez = await painel("2139-12");
     assert.equal(dez.extrato.length, 1);
+    assert.equal(dez.extrato[0].data_festa, "2140-03-01");
+    assert.equal(dez.extrato[0].cliente_festa, "Lia");
     assert.deepEqual([dez.extrato[0].categoria, dez.extrato[0].descricao, dez.extrato[0].valor, dez.extrato[0].data],
       ["Sinal", "Lia", 7000, "2139-12-31"]);
     assert.equal((await painel("2140-03")).previsto.a_receber, 23000);
     a = await ok("PUT", agenda + "/" + a.id, { ...a, sinal_centavos: 10000, pago: true,
       data_sinal: "2140-01-02", data_pagamento: "2140-02-19" });
     a = await ok("PUT", agenda + "/" + a.id, { ...a, observacoes: "Correção de endereço" });
+    const detalhe = await ok("GET", agenda + "/" + a.id);
+    assert.deepEqual(detalhe.recebimentos.map(m => [m.tipo, m.valor, m.data]), [
+      ["Sinal", 7000, "2139-12-31"], ["Sinal", 3000, "2140-01-02"], ["Pagamento", 20000, "2140-02-19"],
+    ]);
     const gasto = { data: "2140-02-19", categoria: "Gasolina", descricao: "Entrega", valor_centavos: 4100, chave_criacao: randomUUID() };
     assert.equal((await req("POST", rotaDespesa, { ...gasto, data: "2140-02-30" })).status, 400);
     const duplicados = await Promise.all([ok("POST", rotaDespesa, gasto), ok("POST", rotaDespesa, gasto)]);
@@ -669,8 +675,29 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.deepEqual(final.extrato, []);
     assert.equal(final.historico.at(-1).saidas, 0);
   });
-  await t.test("mudança da versão de login invalida o token", async () => {
+  await t.test("sessões independentes, rotação, repetição e saída por celular", async () => {
+    const celular = () => ok("POST", "/login", { email, senha, lembrar: true });
+    const a = await celular();
+    const b = await celular();
+    const chave = () => require("node:crypto").randomBytes(32).toString("hex");
+    const troca = { renovacao: a.renovacao, proxima: chave() };
+    assert.notEqual(a.renovacao, b.renovacao);
+    assert.equal((await req("GET", estoque, undefined, a.renovacao)).status, 401);
+    const renovada = await ok("POST", "/sessao/renovar", troca);
+    await ok("POST", "/sessao/renovar", troca);
+    assert.equal((await req("POST", "/sessao/renovar", { ...troca, proxima: chave() })).status, 401);
+    assert.equal((await req("GET", estoque, undefined, renovada.token)).status, 200);
+    await ok("POST", "/sessao/sair", troca);
+    assert.equal((await req("GET", estoque, undefined, renovada.token)).status, 401);
+    assert.equal((await req("POST", "/sessao/renovar", troca)).status, 401);
+    assert.equal((await req("GET", estoque, undefined, b.token)).status, 200);
+    await ok("POST", "/sessao/renovar", { renovacao: b.renovacao, proxima: chave() });
+  });
+  await t.test("mudança da versão de login invalida o token e a renovação", async () => {
+    const celular = await ok("POST", "/login", { email, senha, lembrar: true });
     await linhas("UPDATE usuario SET versao_login=versao_login+1 RETURNING id");
     assert.equal((await req("GET", estoque)).status, 401);
+    assert.equal((await req("GET", estoque, undefined, celular.token)).status, 401);
+    assert.equal((await req("POST", "/sessao/renovar", { renovacao: celular.renovacao, proxima: "a".repeat(64) })).status, 401);
   });
 });

@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, Pressable } from "react-native";
 import { s, Botao, Situacao, cor, coresSituacao } from "./ui";
 import Contrato from "./Contrato";
+import Recibo from "./Recibo";
 import { Mensagens, Checklist } from "./Operacao";
 import { civil, diasMes, diasDaFesta, trocarMes, dataBR, reais } from "./tempo";
 
@@ -192,6 +193,7 @@ export function Detalhe({ a, editar, situacao, excluir, voltar, busy, api }) {
         </View>
       )}
       <Contrato festa={a} />
+      <Recibo festa={a} />
       <Mensagens festa={a} />
       {api && <Checklist api={api} festaId={a.id} />}
       <Botao text="Voltar à agenda" onPress={voltar} />
