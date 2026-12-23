@@ -43,10 +43,18 @@ function listar(mes) {
     [mes + "-01"],
   );
 }
-function listarPendentes() {
+// Referência curta para cruzar a mensagem do WhatsApp com a agenda.
+// A chave completa continua sendo usada para impedir gravações repetidas.
+function protocoloSite(chave) {
+  return chave ? "LY-" + chave.replaceAll("-", "").slice(0, 12).toUpperCase() : null;
+}
+
+async function listarPendentes() {
   // A dona decide tanto os pedidos do site quanto as festas que deixou pendentes no app.
   // Aqui não filtramos pelo mês do calendário.
-  return linhas(consulta + " WHERE a.status='pendente' ORDER BY a.inicio, a.id");
+  const pedidos = await linhas(consulta + " WHERE a.status='pendente' ORDER BY a.inicio, a.id");
+  return pedidos.map(a => a.origem === "site"
+    ? { ...a, protocolo: protocoloSite(a.chave_criacao) } : a);
 }
 function instante(s) {
   exigir(
@@ -78,6 +86,20 @@ async function conferir(item, periodo, ignorar, t) {
     "ESTOQUE_INSUFICIENTE",
   );
 }
+// Uma resposta pode se perder depois do COMMIT. Só confirme a repetição
+// quando a chave ainda identificar o mesmo pedido pendente e os mesmos itens.
+function mesmoPedidoPendente(a, p) {
+  const itens = new Map(p.itens.map(i => [String(i.variacao_id), i.quantidade]));
+  return a.status === "pendente" &&
+    a.cliente_nome === texto(p.cliente_nome, "o nome", 150, true) &&
+    a.cliente_telefone === texto(p.cliente_telefone, "o telefone", 30, true).replace(/\D/g, "") &&
+    a.endereco === texto(p.endereco, "o endereço", 350, true) &&
+    +new Date(a.inicio) === +instante(p.inicio) && +new Date(a.fim) === +instante(p.fim) &&
+    a.observacoes === texto(p.observacoes ?? "", "as observações", 2000) &&
+    itens.size === p.itens.length && itens.size === a.itens.length &&
+    a.itens.every(i => itens.get(String(i.variacao_id)) === i.quantidade);
+}
+
 async function salvar(chave, p, origem = "manual") {
   let novoPedidoDoSite = false;
   const salvo = await escrita(async (t) => {
@@ -98,7 +120,12 @@ async function salvar(chave, p, origem = "manual") {
       );
       if (ja) {
         exigir(ja.origem === origem, "Use uma nova chave de criação.", 409);
-        return origem === "site" ? { id: ja.id } : obter(ja.id, t);
+        const existente = await obter(ja.id, t);
+        if (origem !== "site") return existente;
+        exigir(mesmoPedidoPendente(existente, p),
+          "Esse envio já foi processado ou alterado. Confira com a locadora antes de reenviar.",
+          409, "PEDIDO_PROCESSADO");
+        return { protocolo: protocoloSite(existente.chave_criacao), repetido: true };
       }
     }
     const inicio = instante(p.inicio),
@@ -185,7 +212,7 @@ async function salvar(chave, p, origem = "manual") {
       texto(p.forma_pagamento ?? "", "a forma de pagamento", 60),
     ];
     if (origem !== "site") await datasDoRecebimento(p, t);
-    let agendamentoId;
+    let agendamentoId, chaveGravada;
     if (antigo) {
       await linhas(
         `UPDATE agendamento SET cliente_nome=$1,cliente_telefone=$2,cliente_cpf=$3,endereco=$4,
@@ -204,11 +231,12 @@ async function salvar(chave, p, origem = "manual") {
       const [novo] = await linhas(
         `INSERT INTO agendamento(cliente_nome,cliente_telefone,cliente_cpf,endereco,
         inicio,fim,status,monitores,observacoes,valor_total_centavos,sinal_centavos,pago,forma_pagamento,
-        origem,chave_criacao) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+        origem,chave_criacao) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id, chave_criacao`,
         [...dados, origem, p.chave_criacao],
         t,
       );
       agendamentoId = novo.id;
+      chaveGravada = novo.chave_criacao;
       novoPedidoDoSite = origem === "site";
     }
     // Um único envio ao PostgreSQL grava todas as linhas da festa.
@@ -221,7 +249,9 @@ async function salvar(chave, p, origem = "manual") {
     if (novoPedidoDoSite) {
       await linhas("INSERT INTO aviso_pedido(pedido_id) VALUES($1) RETURNING pedido_id", [agendamentoId], t);
     }
-    return origem === "site" ? { id: agendamentoId } : obter(agendamentoId, t);
+    return novoPedidoDoSite
+      ? { protocolo: protocoloSite(chaveGravada), repetido: false }
+      : obter(agendamentoId, t);
   });
   // Aqui o banco já confirmou a gravação. Reenvios da mesma chave não avisam de novo.
   if (novoPedidoDoSite) despacharAvisos();

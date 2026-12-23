@@ -415,7 +415,11 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal(preflight.status, 204);
     assert.equal(preflight.headers.get("access-control-allow-origin"), origem);
     const spam = await enviar({ ...p, website: "preenchido" });
-    assert.equal(spam.status, 202);
+    assert.equal(spam.status, 422);
+    assert.deepEqual(Object.keys(await spam.json()).sort(), ["codigo", "erro"]);
+    const automatico = await ponte("POST", { ...p, website: "https://exemplo.invalid" });
+    assert.equal(automatico.status, 422);
+    assert.equal((await automatico.json()).codigo, "REVER_FORMULARIO");
     const invalido = await enviar({ ...p, itens: [{ variacao_id: v.id, quantidade: 0 }] });
     assert.equal(invalido.status, 400);
     assert.equal((await enviar({ ...p, inicio: "2020-01-01T10:00Z" })).status, 400);
@@ -445,11 +449,17 @@ test("API de gestão com PostgreSQL", async (t) => {
       liberarExpo();
     }
     await despacharAvisos();
+    const protocolo = "LY-" + p.chave_criacao.replaceAll("-", "").slice(0, 12).toUpperCase();
     for (const r of repetidos) {
       assert.equal(r.status, 202);
-      assert.deepEqual(await r.json(), { mensagem: "Pedido recebido para análise." });
+      assert.deepEqual(await r.json(), { mensagem: "Pedido recebido para análise.", protocolo });
     }
     const [primeiro] = await doDia();
+    const visivel = (await ok("GET", "/api/pendentes")).filter(a => a.protocolo === protocolo);
+    assert.deepEqual(visivel.map(a => a.id), [primeiro.id]);
+    const outroPayload = await enviar({ ...p, endereco: "Outro endereço" });
+    assert.equal(outroPayload.status, 409);
+    assert.equal((await outroPayload.json()).codigo, "PEDIDO_PROCESSADO");
     assert.equal(avisos.length, 1, "Dois envios do mesmo pedido geram um aviso.");
     assert.equal(avisos[0].itensGravados.length, 1);
     assert.equal(avisos[0].aviso.data.pedidoId, String(primeiro.id));
@@ -487,13 +497,18 @@ test("API de gestão com PostgreSQL", async (t) => {
       status: "cancelado", versao: restante.versao,
     });
     assert.equal(recusado.status, "cancelado");
+    // Um reenvio depois de aceitar ou recusar não pode fingir que criou uma nova pendência.
+    const decidido = await enviar(p);
+    assert.equal(decidido.status, 409);
+    assert.equal((await decidido.json()).codigo, "PEDIDO_PROCESSADO");
+    assert.equal((await doDia()).length, 2);
     assert.equal(avisos.length, 3, "Pedidos bloqueados e decisões da dona não geram aviso de criação.");
 
     for (let i = 0; i < 10; i++) {
-      assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.11")).status, 202);
+      assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.11")).status, 422);
     }
     assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.11")).status, 429);
-    assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.12")).status, 202);
+    assert.equal((await ponte("POST", { website: "robô" }, "192.0.2.12")).status, 422);
     // Com o limite global atingido, a rota rejeita novos envios até a janela expirar.
     let resposta;
     for (let i = 0; i <= 60; i++) {

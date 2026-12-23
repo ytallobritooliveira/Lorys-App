@@ -7,7 +7,6 @@ const { exigir, linhas, texto } = require("../services/dados");
 
 const router = express.Router();
 const origens = new Set(["https://lorysbrinquedos.com.br", "https://www.lorysbrinquedos.com.br"]);
-const recebido = { mensagem: "Pedido recebido para análise." };
 
 router.use((req, res, next) => {
   const origem = req.get("Origin");
@@ -72,9 +71,15 @@ const limitarVisitante = rateLimit({
 
 router.post("/", autenticarSite, limitarVisitante, limitar, async (req, res) => {
   const p = req.body;
-  // O formulário deixa este campo escondido e vazio. Um robô que o preencher
-  // recebe o mesmo aviso genérico, mas nenhuma festa entra na agenda.
-  if (p.website) return res.status(202).json(recebido);
+  // Um preenchimento automático também pode atingir o campo antispam.
+  // O site antigo já entende uma recusa e conserva os campos para nova tentativa.
+  if (p.website) {
+    if (process.env.NODE_ENV !== "test") console.info("pedido_site", "validacao_automatica", 422);
+    return res.status(422).json({
+      codigo: "REVER_FORMULARIO",
+      erro: "Pedido não registrado. Desative o preenchimento automático e tente novamente.",
+    });
+  }
   exigir(Array.isArray(p.itens) && p.itens.length > 0 && p.itens.length <= 200, "Escolha os itens da festa.");
   const itens = p.itens.map((item) => {
     exigir(item && typeof item === "object" && !Array.isArray(item), "Item inválido.");
@@ -88,7 +93,7 @@ router.post("/", autenticarSite, limitarVisitante, limitar, async (req, res) => 
   const observacoes = [email && "E-mail: " + email, mensagem].filter(Boolean).join("\n");
   try {
     // A lista explícita impede que o formulário escolha preço, pagamento ou situação.
-    await agenda.salvar(null, {
+    const gravado = await agenda.salvar(null, {
       chave_criacao: p.chave_criacao,
       cliente_nome: p.cliente_nome,
       cliente_telefone: p.cliente_telefone,
@@ -99,6 +104,13 @@ router.post("/", autenticarSite, limitarVisitante, limitar, async (req, res) => 
       status: "pendente",
       itens,
     }, "site");
+    // A transação já confirmou o pedido, os itens e a fila de notificação.
+    // Não registrar nome, telefone, endereço, texto do formulário ou chave completa.
+    exigir(gravado.protocolo, "Pedido sem protocolo.", 500);
+    console.info("pedido_site", gravado.repetido ? "reenvio" : "gravado", gravado.protocolo);
+    return res.status(202).json({
+      mensagem: "Pedido recebido para análise.", protocolo: gravado.protocolo,
+    });
   } catch (erro) {
     // O cliente pode escolher outro horário sem conhecer os números do estoque.
     if (erro.code === "ESTOQUE_INSUFICIENTE") {
@@ -106,7 +118,6 @@ router.post("/", autenticarSite, limitarVisitante, limitar, async (req, res) => 
     }
     throw erro;
   }
-  res.status(202).json(recebido);
 });
 
 module.exports = router;
