@@ -29,6 +29,8 @@ Um futebol de sabão de 8 × 4 m precisa de **duas horas** entre festas para ret
 
 - **Cada modelo tem saldo próprio.** O cálculo desconta as unidades em manutenção e as quantidades das reservas confirmadas que conflitam com o período solicitado.
 - **A categoria define a regra.** Infláveis e barracas podem atender várias festas no dia. Para os outros itens, cada unidade atende uma festa por dia, no fuso de São Paulo. A folga também vale na virada do dia.
+- **O pedido do formulário recebe um protocolo.** A API só confirma depois que o PostgreSQL grava a festa, os itens e a fila de avisos. O site verifica o protocolo antes de abrir o WhatsApp. O atalho de conversa continua independente do formulário.
+- **Pendentes funciona mesmo sem notificação.** Com o app em primeiro plano e a aba aberta, a lista se atualiza a cada 30 segundos. O protocolo da mensagem identifica o pedido. Os registros do Render permitem procurar o mesmo código sem incluir nome, endereço ou telefone.
 - **Um pedido pendente deixa o estoque livre.** Ao confirmar, a API verifica todos os itens dentro de uma transação. Uma trava no PostgreSQL faz a segunda confirmação aguardar a primeira e consultar o saldo atualizado.
 - **Uma edição ignora a própria reserva.** Se alguém já alterou o registro, a API rejeita a versão antiga com HTTP 409. Reenvios de um mesmo pedido usam uma chave de criação para evitar duplicidade.
 

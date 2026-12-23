@@ -150,7 +150,7 @@
         carregarCatalogo();
     }
 
-    function conversaDoPedido(pedido) {
+    function conversaDoPedido(pedido, protocolo) {
         const dia = pedido.inicio.slice(0, 10).split("-").reverse().join("/");
         const itens = pedido.itens.map(item => {
             const modelo = opcoes.find(v => String(v.id) === item.variacao_id);
@@ -158,6 +158,7 @@
         });
         const mensagem = [
             "Oi! Sou " + pedido.cliente_nome + " e gostaria de um orçamento sem compromisso.",
+            "Protocolo do pedido: " + protocolo,
             "Minha festa será no dia " + dia + ", das " + pedido.inicio.slice(11, 16) + " às " + pedido.fim.slice(11, 16) + ".",
             "Gostaria de alugar:",
             ...itens,
@@ -179,6 +180,33 @@
         anterior = { assinatura, chave: crypto.randomUUID() };
         try { sessionStorage.setItem("lorys.pedido", JSON.stringify(anterior)); } catch {}
         return anterior.chave;
+    }
+
+    // Se o banco já tiver gravado mas a resposta se perder, a mesma chave
+    // recupera o mesmo protocolo. Erros de validação precisam de ação do cliente.
+    async function registrar(pedido) {
+        const esperado = "LY-" + pedido.chave_criacao.replaceAll("-", "").slice(0, 12).toUpperCase();
+        const corpo = JSON.stringify(pedido);
+        for (let tentativa = 0; tentativa < 2; tentativa++) {
+            if (tentativa) {
+                estado.textContent = "Conferindo se a agenda recebeu o pedido…";
+                await new Promise(ok => setTimeout(ok, 900));
+            }
+            try {
+                const r = await fetch(form.action, {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: corpo, signal: AbortSignal.timeout(55_000), keepalive: true,
+                });
+                const resposta = await r.json().catch(() => null);
+                if (r.status === 202 && resposta?.protocolo === esperado) return { protocolo: esperado };
+                if (r.status >= 400 && r.status < 500 && r.status !== 408) {
+                    return { status: r.status, erro: resposta?.erro, codigo: resposta?.codigo };
+                }
+            } catch {
+                // Sem resposta, não sabemos se a gravação foi feita.
+            }
+        }
+        throw new Error("Sem protocolo de recebimento.");
     }
 
     const formatoDia = new Intl.DateTimeFormat("sv-SE", {
@@ -247,26 +275,28 @@
         enviar.textContent = "Enviando…";
         estado.textContent = "Enviando seu pedido à locadora. Aguarde alguns instantes.";
         try {
-            const conversa = conversaDoPedido(pedido);
             pedido.chave_criacao = await chaveDoPedido(pedido);
-            const r = await fetch(form.action, {
-                method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(pedido), signal: AbortSignal.timeout(55_000),
-            });
-            const retorno = await r.json();
-            if (r.status !== 202) {
+            const retorno = await registrar(pedido);
+            if (!retorno.protocolo) {
                 estado.dataset.erro = "sim";
-                if (r.status === 409) calendario.atualizar(false, true);
-                estado.textContent = retorno.erro || "O pedido não foi confirmado pelo site. Tente novamente.";
+                if (retorno.status === 409) calendario.atualizar(false, true);
+                if (retorno.codigo === "REVER_FORMULARIO") {
+                    // Alguns gerenciadores de preenchimento completam até campos ocultos.
+                    campos.website.value = "";
+                    estado.textContent = "Pedido não registrado. Confira os dados e toque em enviar novamente.";
+                } else {
+                    estado.textContent = retorno.erro || "O pedido não foi confirmado pelo site. Tente novamente.";
+                }
                 return;
             }
+            const conversa = conversaDoPedido(pedido, retorno.protocolo);
             form.reset();
             atualizarDiaMinimo();
             linhas.replaceChildren();
             adicionarLinha();
             anterior = null;
             try { sessionStorage.removeItem("lorys.pedido"); } catch {}
-            estado.textContent = "Pedido recebido na agenda! Confira a mensagem e toque em Enviar no WhatsApp.";
+            estado.textContent = "Pedido recebido na agenda! Protocolo " + retorno.protocolo + ". Confira a mensagem e toque em Enviar no WhatsApp.";
             mensagemPedido.href = conversa;
             mensagemPedido.hidden = false;
         } catch {

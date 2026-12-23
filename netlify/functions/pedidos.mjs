@@ -47,7 +47,17 @@ export async function encaminhar(req, contexto, calendario) {
       return resposta({ erro: "A agenda está indisponível. Tente novamente em instantes." }, 503);
     }
     const espera = r.headers.get("Retry-After");
-    return resposta(await r.json(), r.status, espera ? { "Retry-After": espera } : {});
+    const dados = await r.json();
+    // A proteção também vale para clientes que ainda tenham o JavaScript antigo.
+    if (post && r.ok) {
+      const pedido = JSON.parse(new TextDecoder().decode(body));
+      const chave = pedido?.chave_criacao;
+      const esperado = typeof chave === "string" && "LY-" + chave.replaceAll("-", "").slice(0, 12).toUpperCase();
+      if (r.status !== 202 || !esperado || !/^LY-[0-9A-F]{12}$/.test(esperado) || dados?.protocolo !== esperado) {
+        return resposta({ erro: "Não foi possível confirmar o pedido. Tente novamente." }, 503);
+      }
+    }
+    return resposta(dados, r.status, espera ? { "Retry-After": espera } : {});
   } catch {
     // Uma resposta pode se perder depois da gravação. O site repete o mesmo identificador.
     return resposta({ erro: "A agenda demorou para responder. Tente novamente em instantes." }, 503);

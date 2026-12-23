@@ -716,3 +716,30 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal((await req("POST", "/sessao/renovar", { renovacao: celular.renovacao, proxima: "a".repeat(64) })).status, 401);
   });
 });
+
+test("a função da Netlify exige o protocolo específico do POST, inclusive para o site antigo", async (t) => {
+  const { default: ponte } = await import("../../netlify/functions/pedidos.mjs");
+  const site = "https://lorysbrinquedos.com.br";
+  const chave_criacao = randomUUID();
+  const protocolo = "LY-" + chave_criacao.replaceAll("-", "").slice(0, 12).toUpperCase();
+  const enviar = () => ponte(new Request(site + "/.netlify/functions/pedidos", {
+    method: "POST",
+    headers: { Origin: site, "Content-Type": "application/json" },
+    body: JSON.stringify({ chave_criacao }),
+  }), { ip: "192.0.2.1" });
+  const original = process.env.PEDIDOS_API_KEY;
+  process.env.PEDIDOS_API_KEY = "a".repeat(64);
+  t.after(() => {
+    if (original === undefined) delete process.env.PEDIDOS_API_KEY;
+    else process.env.PEDIDOS_API_KEY = original;
+  });
+  let dados = { mensagem: "Pedido recebido para análise." };
+  t.mock.method(globalThis, "fetch", async () => Response.json(dados, { status: 202 }));
+  assert.equal((await enviar()).status, 503);
+  dados = { protocolo: "LY-" + (protocolo[3] === "0" ? "1" : "0") + protocolo.slice(4) };
+  assert.equal((await enviar()).status, 503);
+  dados = { protocolo };
+  const ok = await enviar();
+  assert.equal(ok.status, 202);
+  assert.deepEqual(await ok.json(), { protocolo });
+});

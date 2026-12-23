@@ -49,7 +49,17 @@ class Formulario(unittest.TestCase):
                 {"id": "4", "nome": "Castelinho", "descricao": "Padrão", "permite_quantidade": False},
             ])
         self.pedidos.append(route.request.post_data_json)
-        route.fulfill(status=self.respostas.pop(0), json={"mensagem": "Recebido", "erro": "Tente de novo"})
+        status = self.respostas.pop(0)
+        protocolo = "LY-" + self.pedidos[-1]["chave_criacao"].replace("-", "")[:12].upper()
+        if status == "sem-protocolo":
+            return route.fulfill(status=202, json={"mensagem": "Pedido recebido para análise."})
+        if status == "outro-pedido":
+            return route.fulfill(status=202, json={"protocolo": "LY-111111111111"})
+        if status == "perdeu-resposta":
+            return route.abort()
+        if status == 422:
+            return route.fulfill(status=422, json={"codigo": "REVER_FORMULARIO"})
+        route.fulfill(status=status, json={"protocolo": protocolo} if status == 202 else {"erro": "Tente de novo"})
 
     def test_icones_do_site(self):
         ico = self.page.locator('head link[rel="icon"][type="image/x-icon"]')
@@ -184,9 +194,59 @@ class Formulario(unittest.TestCase):
         self.campo("fim").fill("23:59")
         expect(self.page.locator("#enviar-pedido")).to_be_enabled()
 
+    def preparar_envio(self):
+        self.conversas = []
+
+        def interceptar(rota):
+            self.conversas.append(rota.request.url)
+            rota.fulfill(status=204)
+
+        self.page.route("https://wa.me/**", interceptar)
+        for campo, valor in {"dia": "2090-12-21", "cliente_nome": "Teste QA", "cliente_telefone": "11900000000",
+                             "logradouro": "Rua Teste", "numero": "1", "localidade": "São Paulo", "uf": "SP"}.items():
+            self.campo(campo).fill(valor)
+        self.page.locator("#linhas-pedido select").select_option("4")
+        botao = self.page.locator("#enviar-pedido")
+        expect(botao).to_be_enabled()
+        return botao
+
+    def test_nao_abre_whatsapp_sem_protocolo_valido(self):
+        self.respostas = ["sem-protocolo", "outro-pedido"]
+        self.preparar_envio().click()
+        expect(self.page.locator("#estado-pedido")).to_contain_text("Não conseguimos confirmar")
+        expect(self.campo("cliente_nome")).to_have_value("Teste QA")
+        expect(self.page.locator("#mensagem-pedido")).to_be_hidden()
+        self.assertEqual(self.pedidos[0], self.pedidos[1])
+        self.assertEqual(self.conversas, [])
+
+    def test_perda_de_resposta_repete_uma_vez_com_a_mesma_chave(self):
+        self.respostas = ["perdeu-resposta", 202]
+        botao = self.preparar_envio()
+        with self.page.expect_request("https://wa.me/**"):
+            botao.click()
+        self.assertEqual(self.pedidos[0], self.pedidos[1])
+        protocolo = "LY-" + self.pedidos[0]["chave_criacao"].replace("-", "")[:12].upper()
+        expect(self.page.locator("#estado-pedido")).to_contain_text(protocolo)
+        self.assertEqual(len(self.conversas), 1)
+        self.assertIn(protocolo, parse_qs(urlparse(self.conversas[0]).query)["text"][0])
+
+    def test_preenchimento_oculto_nao_simula_sucesso_e_permite_recuperar(self):
+        self.respostas = [422, 202]
+        botao = self.preparar_envio()
+        self.campo("website").evaluate("el => el.value = 'autofill'")
+        botao.click()
+        expect(self.page.locator("#estado-pedido")).to_contain_text("Pedido não registrado")
+        expect(self.campo("cliente_nome")).to_have_value("Teste QA")
+        expect(self.campo("website")).to_have_value("")
+        self.assertEqual(self.conversas, [])
+        with self.page.expect_request("https://wa.me/**"):
+            botao.click()
+        self.assertEqual(self.pedidos[1]["website"], "")
+        expect(self.page.locator("#estado-pedido")).to_contain_text("Protocolo LY-")
+
     def test_pedido_com_rolinho_no_mesmo_dia_e_reenvio(self):
         page = self.page
-        self.respostas = [503, 202]
+        self.respostas = [400, 202]
         conversas = []
 
         def abrir_conversa(rota):

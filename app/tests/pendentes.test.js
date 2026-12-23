@@ -1,5 +1,6 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { AppState } from "react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import App from "../App";
 import { requisitar } from "../src/api";
 
@@ -55,4 +56,44 @@ test("dona resolve pedidos de outros meses e vê a mensagem de conflito de estoq
   await fireEvent.press(screen.getByLabelText("Recusar pedido de Bia"));
   expect(await screen.findByText("Pedido de Bia recusado.")).toBeTruthy();
   expect(await screen.findByText("Nenhum pedido pendente.")).toBeTruthy();
+});
+
+test("Pendentes atualiza sem push, recupera a rede e para ao sair da tela", async () => {
+  jest.useFakeTimers();
+  const anterior = AppState.currentState;
+  let consultas = 0;
+  const novo = {
+    id: "310", cliente_nome: "Festa de teste", origem: "site", protocolo: "LY-ABCDE1234567",
+    inicio: "2190-01-11T10:00:00-03:00", fim: "2190-01-11T12:00:00-03:00", itens: [],
+  };
+  requisitar.mockImplementation(async rota => {
+    if (rota !== "/api/pendentes") return [];
+    consultas++;
+    if (consultas === 1) return [];
+    if (consultas === 2) throw Error("Sem internet");
+    return [novo];
+  });
+  const passarTempo = () => act(async () => { await jest.advanceTimersByTimeAsync(30000); });
+  try {
+    AppState.currentState = "active";
+    await render(<App />);
+    await fireEvent.press(await screen.findByLabelText("Pendentes"));
+    expect(await screen.findByText("Nenhum pedido pendente.")).toBeTruthy();
+    await passarTempo();
+    expect(screen.getByText(/Não foi possível atualizar os pedidos/)).toBeTruthy();
+    expect(screen.queryByText("Nenhum pedido pendente.")).toBeNull();
+    AppState.currentState = "background";
+    await passarTempo();
+    expect(consultas).toBe(2);
+    AppState.currentState = "active";
+    await passarTempo();
+    expect(screen.getByText("Protocolo LY-ABCDE1234567")).toBeTruthy();
+    expect(screen.queryByText(/Não foi possível atualizar os pedidos/)).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Agenda"));
+    await passarTempo();
+    expect(consultas).toBe(3);
+  } finally {
+    AppState.currentState = anterior;
+    jest.useRealTimers();
+  }
 });

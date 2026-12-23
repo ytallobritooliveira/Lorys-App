@@ -89,6 +89,7 @@ function Gestao() {
     [erro, setErro] = useState(""),
     [busy, setBusy] = useState(false);
   const [pendentes, setPendentes] = useState(null);
+  const [falhaPendentes, setFalhaPendentes] = useState("");
   const [retornoPedido, setRetornoPedido] = useState("");
   const [busca, setBusca] = useState(""),
     [carga, setCarga] = useState(false),
@@ -109,6 +110,7 @@ function Gestao() {
     setErro("");
     setRetornoPedido("");
     setPendentes(null);
+    setFalhaPendentes("");
     setRota({ nome: "pendentes" });
     setCiclo((n) => n + 1);
   }, []);
@@ -148,12 +150,16 @@ function Gestao() {
   useEffect(() => {
     if (!acesso || emFinanceiro) return;
     const seq = ++geracao.current;
+    let temporizador;
     setCarga(true);
     setErro("");
     async function carregar() {
       if (emPendentes) {
         const pedidos = await api("/api/pendentes");
-        if (seq === geracao.current) setPendentes(pedidos);
+        if (seq === geracao.current) {
+          setPendentes(pedidos);
+          setFalhaPendentes("");
+        }
         return;
       }
       const [e, f] = await Promise.all([api("/api/estoque"), api("/api/agendamentos?mes=" + mes)]);
@@ -162,14 +168,28 @@ function Gestao() {
         setFestas(f);
       }
     }
-    carregar()
-      .catch((e) => {
-        if (seq === geracao.current) setErro(e.message);
-      })
-      .finally(() => {
-        if (seq === geracao.current) setCarga(false);
-      });
+    // O push é um atalho. A lista também consulta a API enquanto estiver
+    // visível, mesmo sem permissão de notificação ou se o aviso se perder.
+    async function sincronizar(automatico = false) {
+      try {
+        if (automatico && (AppState.currentState !== "active" || bloqueio.current)) return;
+        await carregar();
+      } catch (e) {
+        if (seq !== geracao.current) return;
+        if (emPendentes) {
+          setFalhaPendentes("Não foi possível atualizar os pedidos. Vamos tentar novamente em 30 segundos.");
+        } else setErro(e.message);
+      } finally {
+        // Esperar a resposta evita que uma API lenta acumule consultas.
+        if (seq === geracao.current) {
+          if (!automatico) setCarga(false);
+          if (emPendentes) temporizador = setTimeout(() => sincronizar(true), 30_000);
+        }
+      }
+    }
+    sincronizar();
     return () => {
+      clearTimeout(temporizador);
       geracao.current++;
     };
   }, [acesso, mes, ciclo, api, emPendentes, emFinanceiro]);
@@ -326,7 +346,8 @@ function Gestao() {
         {emFinanceiro && <Financeiro api={api} diaInicial={dia} ciclo={ciclo} />}
         {rota.nome === "roteiro" && <Roteiro api={api} dia={dia} setDia={setDia} ciclo={ciclo} abrir={abrir} voltar={() => ir("agenda")} />}
         {emPendentes && (
-          <Pendentes api={api} pedidos={pendentes} ocupado={busy || carga} recarregar={atualizar}
+          <Pendentes api={api} pedidos={pendentes} falha={falhaPendentes}
+            ocupado={busy || carga} recarregar={atualizar}
             decidir={acao} retorno={retornoPedido} />
         )}
         {rota.nome === "estoque" && (

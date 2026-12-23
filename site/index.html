@@ -13,7 +13,7 @@
   <script defer src="endereco.js"></script>
   <script defer src="horario.js"></script>
   <script defer src="calendario.js"></script>
-  <script defer src="pedido.js"></script>
+  <script defer src="pedido.js?v=protocolo1"></script>
 </head>
 <body>
   <a class="pular" href="#conteudo">Pular para o conteúdo</a>
@@ -237,8 +237,8 @@
             <label>E-mail (opcional)<input name="cliente_email" type="email" autocomplete="email" maxlength="254"></label>
             <label>Observações (opcional)<textarea name="observacoes" maxlength="1600" rows="2" placeholder="Alguma orientação para a entrega?"></textarea></label>
           </fieldset>
-          <div hidden aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
-          <p id="orientacao-whatsapp">Depois de registrar o pedido, vamos abrir o WhatsApp com a mensagem pronta para você conferir e enviar.</p>
+          <div hidden aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off" data-1p-ignore data-lpignore="true" autocomplete="off"></label></div>
+          <p id="orientacao-whatsapp">Quando a agenda receber seu pedido, você verá um protocolo e abriremos o WhatsApp com a mensagem pronta. A reserva ainda depende da aprovação da Lory’s.</p>
           <button aria-describedby="orientacao-whatsapp" id="enviar-pedido" type="submit" class="botao primario" disabled>Pedir orçamento sem compromisso</button>
         </fieldset>
         <p id="estado-pedido" role="status" aria-live="polite"></p>

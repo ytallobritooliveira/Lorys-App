@@ -2,10 +2,10 @@ import React from "react";
 import { Platform, Text, View } from "react-native";
 import { isRunningInExpoGo } from "expo";
 import Constants from "expo-constants";
-import { Botao, s } from "./ui";
+import { Aviso, Botao, s } from "./ui";
 import { civil, dataBR } from "./tempo";
 
-export default function Pendentes({api, pedidos, ocupado, recarregar, decidir, retorno }) {
+export default function Pendentes({ api, pedidos, falha, ocupado, recarregar, decidir, retorno }) {
     const [resultadoPush, setResultadoPush] = React.useState("");
   const [buscandoToken, setBuscandoToken] = React.useState(false);
 
@@ -62,7 +62,8 @@ export default function Pendentes({api, pedidos, ocupado, recarregar, decidir, r
         </View>
       )}
       {!!retorno && <Text accessibilityLiveRegion="polite" style={s.text}>{retorno}</Text>}
-      {pedidos?.length === 0 && <Text style={s.muted}>Nenhum pedido pendente.</Text>}
+      <Aviso text={falha} />
+      {!falha && !ocupado && pedidos?.length === 0 && <Text style={s.muted}>Nenhum pedido pendente.</Text>}
       {pedidos?.map((pedido) => {
         const inicio = civil(pedido.inicio);
         const fim = civil(pedido.fim);
@@ -74,6 +75,7 @@ export default function Pendentes({api, pedidos, ocupado, recarregar, decidir, r
             </Text>
             <Text style={s.h2}>{pedido.cliente_nome}</Text>
             <Text style={s.muted}>{pedido.origem === "site" ? "Pedido pelo site" : "Cadastro manual"}</Text>
+            {!!pedido.protocolo && <Text selectable style={s.label}>Protocolo {pedido.protocolo}</Text>}
             <Text style={s.text}>{pedido.itens.map((i) =>
               i.quantidade + " × " + i.nome + " · " + i.descricao
             ).join("\n")}</Text>
