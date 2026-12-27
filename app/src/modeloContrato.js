@@ -23,9 +23,12 @@ function horario(valor) {
   return dataBR(local) + " às " + local.slice(11);
 }
 
-export function montarContrato(festa, locadora) {
+export function montarContrato(festa, locadora, imagem) {
   const pendentes = camposPendentes(festa, locadora);
   const minuta = pendentes.length > 0 || festa.status !== "confirmado";
+  if (!minuta && (typeof imagem !== "string" || !/^\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(imagem))) {
+    throw Error("Carimbo e assinatura indisponíveis. Tente novamente.");
+  }
   const situacao = { confirmado: "Confirmada", pendente: "Pendente", cancelado: "Cancelada" }[festa.status];
   const total = festa.valor_total_centavos;
   const sinal = festa.sinal_centavos ?? 0;
@@ -49,7 +52,11 @@ th, td { text-align: left; vertical-align: top; padding: 4px 6px; border-bottom:
 th { color: #234c87; } .qtd { width: 13%; text-align: right; }
 thead { display: table-header-group; } tr, li, .assinaturas { break-inside: avoid; }
 ol { padding-left: 1.4em; margin: 3px 0; } li { padding-left: 2px; margin-bottom: 3px; }
-.assinaturas { margin-top: 16px; } .linha { display: inline-block; width: 46%; margin: 26px 3% 0 0; border-top: 1px solid #40516a; padding-top: 4px; }
+.assinaturas { margin-top: 12px; page-break-inside: avoid; }
+.linha { display: inline-block; vertical-align: bottom; width: 46%; margin: 4px 3% 0 0; text-align: center; }
+.linha img { display: block; width: 56mm; height: auto; margin: 0 auto; }
+.linha span { display: block; border-top: 1px solid #40516a; padding-top: 4px; }
+.minuta { padding-top: 24px; }
 </style></head><body>
 <header><p class="marca">Lory’s Brinquedos</p><h1>${minuta ? "Minuta de contrato" : "Contrato"} de locação de brinquedos</h1>
 <p>Festa nº ${texto(festa.id)} · ${texto(situacao)}</p></header>
@@ -75,6 +82,6 @@ ${pendentes.length ? `<p class="aviso">A preencher antes da assinatura: ${texto(
 <li><b>Supervisão das crianças.</b> O contratante indicará um adulto responsável por acompanhar as crianças. A locadora orientará sobre limites e regras de uso e prestará a monitoria contratada.</li>
 </ol>
 <div class="assinaturas"><p>Local e data da assinatura: __________________________________________</p>
-<div class="linha">Locadora</div><div class="linha">Contratante</div></div>
+<div class="linha${minuta ? " minuta" : ""}">${minuta ? "" : `<img src="data:image/jpeg;base64,${imagem}" alt="Carimbo e assinatura da locadora">`}<span>Locadora</span></div><div class="linha"><span>Contratante</span></div></div>
 </body></html>`;
 }

@@ -6,6 +6,16 @@ const { numero, texto, exigir, linhas } = require("../services/dados");
 const financeiro = require("../services/financeiro");
 const router = express.Router();
 
+// O contrato pode ser emitido antes do primeiro pagamento.
+router.get("/agendamentos/:id/contrato", async (req, res) => {
+  const festa = await agenda.obter(req.params.id);
+  exigir(festa.status === "confirmado" && festa.cliente_cpf && festa.valor_total_centavos != null,
+    "Confirme a festa e preencha CPF e valor antes de emitir o contrato.", 409);
+  exigir(String(festa.versao) === req.query.versao, "A festa mudou. Reabra o contrato.", 409);
+  const imagem = await require("../services/recibo").carregarMarca();
+  res.json({ imagem });
+});
+
 router.get("/agendamentos/:id/recibo", async (req, res) => {
   const festa = await agenda.obter(req.params.id);
   const recebido = festa.pago ? festa.valor_total_centavos : festa.sinal_centavos;

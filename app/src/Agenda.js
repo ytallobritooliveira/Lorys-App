@@ -192,7 +192,7 @@ export function Detalhe({ a, editar, situacao, excluir, voltar, busy, api }) {
           <Botao text="Excluir festa" danger disabled={busy} onPress={() => setPedir(true)} />
         </View>
       )}
-      <Contrato festa={a} />
+      <Contrato festa={a} api={api} />
       <Recibo festa={a} api={api} />
       <Mensagens festa={a} />
       {api && <Checklist api={api} festaId={a.id} />}

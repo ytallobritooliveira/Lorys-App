@@ -157,6 +157,9 @@ test("API de gestão com PostgreSQL", async (t) => {
       const recibo = agenda + "/" + original.id + "/recibo?versao=" + original.versao;
       assert.equal((await req("GET", recibo, undefined, null)).status, 401);
       assert.equal((await req("GET", recibo)).status, 409);
+      const contrato = recibo.replace("/recibo?", "/contrato?");
+      assert.equal((await req("GET", contrato, undefined, null)).status, 401);
+      assert.equal((await req("GET", contrato)).status, 409);
       assert.equal((await ok("POST", agenda, p)).id, original.id);
       const antiga = original;
       original = await ok("PUT", agenda + "/" + original.id, {
@@ -594,7 +597,7 @@ test("API de gestão com PostgreSQL", async (t) => {
     assert.equal((await req("POST", rotaDespesa, {}, null)).status, 401);
     assert.equal((await req("GET", "/api/financeiro?mes=2040-00")).status, 400);
     const payload = { ...festa(outro.id, "2140-03-01T15:00:00-03:00", "2140-03-01T18:00:00-03:00"),
-      cliente_nome: "Lia", valor_total_centavos: 30000, sinal_centavos: 7000, data_sinal: "2139-12-31", forma_pagamento: "Pix" };
+      cliente_nome: "Lia", cliente_cpf: "00000000000", valor_total_centavos: 30000, sinal_centavos: 7000, data_sinal: "2139-12-31", forma_pagamento: "Pix" };
     let a = await ok("POST", agenda, payload);
     await ok("POST", agenda, payload);
     const urlMarca = agenda + "/" + a.id + "/recibo?versao=";
@@ -603,6 +606,9 @@ test("API de gestão com PostgreSQL", async (t) => {
     const anterior = servico.carregarMarca;
     try {
       servico.carregarMarca = async () => "teste";
+      const contrato = urlMarca.replace("/recibo?", "/contrato?");
+      assert.equal((await req("GET", contrato + "0")).status, 409);
+      assert.deepEqual(await ok("GET", contrato + a.versao), { imagem: "teste" });
       assert.deepEqual(await ok("GET", urlMarca + a.versao), { imagem: "teste" });
     } finally { servico.carregarMarca = anterior; }
     let dez = await painel("2139-12");

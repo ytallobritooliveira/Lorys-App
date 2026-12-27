@@ -4,17 +4,17 @@ import { Aviso, Botao, Campo, s } from "./ui";
 import { camposPendentes, locadoraVazia, montarContrato } from "./modeloContrato";
 import { emitir, lerLocadora, salvarLocadora } from "./documentoContrato";
 
-export default function Contrato({ festa }) {
+export default function Contrato({ festa, api }) {
   const [aberto, setAberto] = useState(false);
   return (
     <View style={s.card}>
       <Botao text={aberto ? "Recolher contrato" : "Contrato em PDF"} expanded={aberto} onPress={() => setAberto(!aberto)} />
-      {aberto && <Emissao festa={festa} />}
+      {aberto && <Emissao festa={festa} api={api} />}
     </View>
   );
 }
 
-function Emissao({ festa }) {
+function Emissao({ festa, api }) {
   const [locadora, setLocadora] = useState(locadoraVazia);
   const [rascunho, setRascunho] = useState(null);
   const [carregando, setCarregando] = useState(true);
@@ -50,6 +50,16 @@ function Emissao({ festa }) {
   }
   if (carregando) return <Text style={s.muted}>Lendo dados da locadora…</Text>;
   const faltantes = camposPendentes(festa, locadora);
+  const assinar = festa.status === "confirmado" && faltantes.length === 0;
+  function gerar(compartilhar) {
+    return executar(async () => {
+      // A marca privada só é consultada na emissão do contrato definitivo.
+      const marca = assinar
+        ? await api("/api/agendamentos/" + festa.id + "/contrato?versao=" + festa.versao)
+        : null;
+      await emitir(montarContrato(festa, locadora, marca?.imagem), compartilhar);
+    });
+  }
   return <>
     {rascunho ? <>
       {[["nome", "Nome ou razão social"], ["documento", "CPF ou CNPJ da locadora"], ["endereco", "Endereço da locadora"]].map(([k, label]) => (
@@ -66,11 +76,14 @@ function Emissao({ festa }) {
         onPress={() => setRascunho({ ...locadora })} disabled={ocupado} />
       {faltantes.length > 0 && <Text style={s.muted}>O PDF sairá como minuta. Falta preencher: {faltantes.join(", ")}.</Text>}
       {festa.status !== "confirmado" && <Text style={s.muted}>A festa está {festa.status === "pendente" ? "pendente" : "cancelada"}. O documento será uma minuta.</Text>}
+      <Text style={s.muted}>{assinar
+        ? "O PDF inclui o carimbo e a assinatura da locadora. O cliente assina no espaço ao lado."
+        : "A minuta sai sem carimbo e sem assinatura."}</Text>
       <View style={s.row}>
         {Platform.OS !== "web" && <Botao primary text="Compartilhar PDF"
-          onPress={() => executar(() => emitir(montarContrato(festa, locadora), true))} disabled={ocupado} />}
+          onPress={() => gerar(true)} disabled={ocupado} />}
         <Botao text="Imprimir ou salvar PDF"
-          onPress={() => executar(() => emitir(montarContrato(festa, locadora), false))} disabled={ocupado} />
+          onPress={() => gerar(false)} disabled={ocupado} />
       </View>
     </>}
     <Aviso text={erro} />
