@@ -151,6 +151,7 @@ class Formulario(unittest.TestCase):
             {"id": "28", "nome": "Fliperama", "descricao": "Padrão"},
             {"id": "46", "nome": "Fliperama", "descricao": "32 polegadas"},
         ]))
+        expect(page.get_by_role("heading", name="Fliperama grande de 32 polegadas")).to_be_visible()
         page.locator("#searchInput").fill("fliperama 32")
         expect(page.locator(".produto:visible")).to_have_count(1)
         foto = page.locator(".produto:visible img")

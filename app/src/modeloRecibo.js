@@ -26,7 +26,7 @@ export function opcoesDeRecibo(festa) {
   return opcoes;
 }
 
-export function montarRecibo(festa, emitente, dados) {
+export function montarRecibo(festa, emitente, dados, imagem) {
   const parcela = opcoesDeRecibo(festa).find(m => m.id === dados.id);
   if (!parcela) throw Error("Confira os pagamentos registrados na festa.");
   if (!emitente.responsavel.trim() || !emitente.endereco.trim() || !emitente.cidade.trim()) {
@@ -42,6 +42,9 @@ export function montarRecibo(festa, emitente, dados) {
   const datas = pagamentos.length === 1
     ? "em " + porExtenso(pagamentos[0].data)
     : "em parcelas de " + pagamentos.map(m => reais(m.valor) + " em " + porExtenso(m.data)).join(", ");
+  if (typeof imagem !== "string" || !/^\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(imagem)) {
+    throw Error("Carimbo e assinatura indisponíveis. Tente novamente.");
+  }
   const identificacao = emitente.documento?.trim()
     ? "<br>CPF/CNPJ " + texto(emitente.documento.trim()) : "";
   return `<!doctype html>
@@ -50,12 +53,13 @@ export function montarRecibo(festa, emitente, dados) {
 @page { size: A4; margin: 25mm 18mm 22mm 28mm; }
 body { margin: 0; color: black; font: 14pt/1.26 Cambria, "Times New Roman", serif; overflow-wrap: anywhere; }
 main { max-width: 126mm; }
-img { float: right; width: 34mm; height: auto; margin: 2mm 0 3mm 4mm; }
+main img { float: right; width: 34mm; height: auto; margin: 2mm 0 3mm 4mm; }
 h1 { font-size: 19pt; font-weight: normal; margin: 0 0 5mm; }
 .empresa { font: 13pt Arial, sans-serif; margin: 0 0 6mm; }
 p { margin: 0; }
 footer { clear: both; padding-top: 22mm; break-inside: avoid; }
-.assinatura { width: 74mm; margin: 18mm 0 0 auto; text-align: center; border-top: 1px solid black; padding-top: 2mm; font-size: 11pt; }
+.assinatura { width: 74mm; margin: 5mm 0 0 auto; text-align: center; padding-top: 2mm; font-size: 11pt; }
+.assinatura img { display: block; width: 68mm; height: auto; margin: 0 auto; }
 </style></head><body>
 <main>
 <img src="${logo}" alt="Lory’s Brinquedos">
@@ -64,6 +68,6 @@ footer { clear: both; padding-top: 22mm; break-inside: avoid; }
 <p>Eu, <strong>${texto(emitente.responsavel.trim())}</strong>, responsável pela empresa <strong>Lory’s Brinquedos</strong>, localizada em <strong>${texto(emitente.endereco.trim())}</strong>, declaro ter recebido o valor de <strong>${reais(parcela.valor)}</strong> de <strong>${texto(dados.pagador.trim())}</strong>, ${texto(datas)}, ${parcela.tipo === "Sinal" ? "como sinal " : ""}para ${texto(dados.finalidade.trim())} em ${porExtenso(diaFesta)}.</p>
 </main>
 <footer><p>${texto(emitente.cidade.trim())}, ${porExtenso(emissao)}.</p>
-<div class="assinatura">${texto(emitente.responsavel.trim())}${identificacao}</div></footer>
+<div class="assinatura"><img src="data:image/jpeg;base64,${imagem}" alt="Carimbo e assinatura da responsável">${texto(emitente.responsavel.trim())}${identificacao}</div></footer>
 </body></html>`;
 }

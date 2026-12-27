@@ -6,6 +6,16 @@ const { numero, texto, exigir, linhas } = require("../services/dados");
 const financeiro = require("../services/financeiro");
 const router = express.Router();
 
+router.get("/agendamentos/:id/recibo", async (req, res) => {
+  const festa = await agenda.obter(req.params.id);
+  const recebido = festa.pago ? festa.valor_total_centavos : festa.sinal_centavos;
+  exigir(festa.status === "confirmado" && Number(recebido) > 0,
+    "Confirme a festa e registre o recebimento antes de emitir o recibo.", 409);
+  exigir(String(festa.versao) === req.query.versao, "A festa mudou. Abra novamente o recibo.", 409);
+  const imagem = await require("../services/recibo").carregarMarca();
+  res.json({ imagem });
+});
+
 router.get("/financeiro", async (req, res) => res.json(await financeiro.painel(req.query.mes)));
 router.post("/financeiro/despesas", async (req, res) => res.status(201).json(await financeiro.despesa(req.body)));
 router.put("/financeiro/despesas/:id", async (req, res) => res.json(await financeiro.editarDespesa(req.params.id, req.body)));

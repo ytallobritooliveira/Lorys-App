@@ -1,3 +1,4 @@
 [build]
+  command = "npm ci --prefix netlify"
   publish = "site"
   functions = "netlify/functions"

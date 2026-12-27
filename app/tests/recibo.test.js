@@ -7,7 +7,9 @@ import { emitir, lerLocadora, lerEmitente, salvarEmitente } from "../src/documen
 jest.mock("../src/documentoContrato", () => ({
   emitir: jest.fn(), lerLocadora: jest.fn(), lerEmitente: jest.fn(), salvarEmitente: jest.fn(),
 }));
+const marca = "/9j/4AAQ"; // Apenas um prefixo fictício, sem a assinatura real.
 const festa = {
+  status: "confirmado", versao: 3,
   id: "7", inicio: "2026-11-01T01:00:00Z", cliente_nome: "Cliente Exemplo",
   valor_total_centavos: 80000, sinal_centavos: 30000, pago: true,
   recebimentos: [
@@ -19,7 +21,8 @@ const emitente = { responsavel: "Responsável Exemplo", endereco: "Rua Um, 12", 
 const dados = { id: "1", pagador: "Cliente & Filhos", finalidade: "a festa das crianças", emissao: "21/10/2026" };
 
 test("o recibo usa a data do sinal, o dia local da festa e a data de emissão", () => {
-  const html = montarRecibo(festa, emitente, dados);
+  const html = montarRecibo(festa, emitente, dados, marca);
+  expect(html).toContain("base64," + marca);
   expect(html).toContain("RECIBO");
   expect(html).toContain("data:image/jpeg;base64,");
   expect(html).toContain("Cliente &amp; Filhos");
@@ -30,7 +33,7 @@ test("o recibo usa a data do sinal, o dia local da festa e a data de emissão", 
   expect(html).not.toContain("800,00");
 });
 test("o recibo total detalha as parcelas sem somar sinal em dobro", () => {
-  const html = montarRecibo(festa, emitente, { ...dados, id: "total", pagador: "<script>" });
+  const html = montarRecibo(festa, emitente, { ...dados, id: "total", pagador: "<script>" }, marca);
   expect(html).toContain("800,00");
   expect(html).toContain("300,00 em 7 de outubro");
   expect(html).toContain("500,00 em 20 de outubro");
@@ -49,11 +52,31 @@ test("pagamento ajustado ou de versão antiga pede a data e respeita o saldo rea
 test("compartilha o sinal e salva só a identificação do emitente", async () => {
   lerEmitente.mockResolvedValue(null);
   lerLocadora.mockResolvedValue(JSON.stringify({ nome: emitente.responsavel, endereco: emitente.endereco }));
-  await render(<Recibo festa={festa} />);
+  const api = jest.fn().mockResolvedValue({ imagem: marca });
+  await render(<Recibo festa={festa} api={api} />);
   await fireEvent.press(screen.getByLabelText("Recibo em PDF"));
   await fireEvent.press(await screen.findByLabelText(/Sinal · .*300,00/));
   await fireEvent.changeText(screen.getByLabelText("Data de emissão"), dados.emissao);
   await fireEvent.press(screen.getByLabelText("Compartilhar recibo"));
+  expect(api).toHaveBeenCalledWith("/api/agendamentos/7/recibo?versao=3");
   expect(emitir).toHaveBeenCalledWith(expect.stringContaining("300,00"), true, "recibo");
   expect(JSON.parse(salvarEmitente.mock.calls[0][0])).toEqual({ ...emitente, documento: "" });
+});
+
+test("não gera recibo com imagem ausente ou conteúdo HTML", () => {
+  for (const invalida of [null, "", '<img src="http://teste">']) {
+    expect(() => montarRecibo(festa, emitente, dados, invalida)).toThrow("Carimbo");
+  }
+});
+test("falha na assinatura bloqueia impressão e permite tentar de novo", async () => {
+  emitir.mockClear();
+  lerEmitente.mockResolvedValue(JSON.stringify(emitente));
+  const api = jest.fn().mockRejectedValueOnce(Error("Tente de novo")).mockResolvedValue({ imagem: marca });
+  await render(<Recibo festa={festa} api={api} />);
+  await fireEvent.press(screen.getByLabelText("Recibo em PDF"));
+  const botao = await screen.findByLabelText("Imprimir ou salvar recibo");
+  await fireEvent.press(botao);
+  expect(emitir).not.toHaveBeenCalled();
+  await fireEvent.press(botao);
+  expect(emitir).toHaveBeenCalledWith(expect.stringContaining("base64," + marca), false, "recibo");
 });

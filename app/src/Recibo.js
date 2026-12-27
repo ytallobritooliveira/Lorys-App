@@ -5,21 +5,22 @@ import { civil, dataBR, hoje, reais } from "./tempo";
 import { emitir, lerEmitente, lerLocadora, salvarEmitente } from "./documentoContrato";
 import { montarRecibo, opcoesDeRecibo } from "./modeloRecibo";
 
-export default function Recibo({ festa }) {
+export default function Recibo({ festa, api }) {
   const [aberto, setAberto] = useState(false);
   const opcoes = opcoesDeRecibo(festa);
+  if (festa.status !== "confirmado") return null;
   return (
     <View style={s.card}>
       <Botao text={aberto ? "Recolher recibo" : "Recibo em PDF"}
         expanded={aberto} onPress={() => setAberto(!aberto)} />
       {aberto && (opcoes.length
-        ? <Emissao festa={festa} opcoes={opcoes} />
+        ? <Emissao api={api} festa={festa} opcoes={opcoes} />
         : <Text style={s.muted}>Registre o sinal ou o pagamento em Editar festa para emitir o recibo.</Text>)}
     </View>
   );
 }
 
-function Emissao({ festa, opcoes }) {
+function Emissao({ festa, opcoes, api }) {
   const [emitente, setEmitente] = useState(null);
   const [editar, setEditar] = useState(false);
   const [dados, setDados] = useState({
@@ -63,7 +64,8 @@ function Emissao({ festa, opcoes }) {
     setOcupado(true);
     setErro("");
     try {
-      const html = montarRecibo(festa, emitente, dados);
+      const { imagem } = await api("/api/agendamentos/" + festa.id + "/recibo?versao=" + festa.versao);
+      const html = montarRecibo(festa, emitente, dados, imagem);
       await salvarEmitente(JSON.stringify(emitente));
       await emitir(html, compartilhar, "recibo");
       setEditar(false);
@@ -102,6 +104,7 @@ function Emissao({ festa, opcoes }) {
             set={v => setEmitente(antes => ({ ...antes, [campo]: v }))} />
       ))}
     </> : <Text style={s.muted}>{emitente.responsavel} · {emitente.cidade}</Text>}
+    <Text style={s.muted}>{ocupado ? "Preparando recibo…" : "O PDF inclui automaticamente o carimbo e a assinatura da dona."}</Text>
     <Aviso text={erro} />
     {Platform.OS !== "web" && <Botao text="Compartilhar recibo" primary onPress={() => gerar(true)} disabled={ocupado} />}
     <Botao text="Imprimir ou salvar recibo" onPress={() => gerar(false)} disabled={ocupado} />

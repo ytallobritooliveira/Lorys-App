@@ -56,7 +56,7 @@ A proprietária pode ajustar a sugestão de monitores, conferir o material no ch
 
 No financeiro, **a data do pagamento pode ser diferente da data da festa**. Por exemplo, um sinal recebido em novembro para uma festa de dezembro entra no caixa de novembro. O painel soma as entradas do mês por festa e mostra o cliente, o número da reserva e a data do evento.
 
-Em **Agenda → Festa → Recibo em PDF**, a proprietária escolhe o sinal, o pagamento ou o total recebido. O recibo usa as datas dos lançamentos e pode ser compartilhado, salvo ou impresso para assinatura.
+Em **Agenda → Festa → Recibo em PDF**, a proprietária escolhe o sinal, o pagamento ou o total recebido. O recibo usa as datas dos lançamentos e pode ser compartilhado, salvo ou impresso. Em festas confirmadas com recebimento registrado, o PDF inclui o carimbo e a assinatura da responsável. A emissão exige conexão e a versão atual da festa. A imagem fica no armazenamento privado da Netlify, fora do Git e do APK. Se a imagem não puder ser validada, o app permite tentar novamente sem emitir um documento incompleto.
 
 ## Executar localmente
 

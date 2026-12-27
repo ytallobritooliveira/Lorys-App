@@ -193,7 +193,7 @@ export function Detalhe({ a, editar, situacao, excluir, voltar, busy, api }) {
         </View>
       )}
       <Contrato festa={a} />
-      <Recibo festa={a} />
+      <Recibo festa={a} api={api} />
       <Mensagens festa={a} />
       {api && <Checklist api={api} festaId={a.id} />}
       <Botao text="Voltar à agenda" onPress={voltar} />
